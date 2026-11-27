@@ -1,6 +1,7 @@
 import { Form, Link } from '@inertiajs/react';
 
 import AuthLayout from '@/components/auth-layout';
+import StatusMessage from '@/components/status-message';
 import { errorClasses, inputClasses, labelClasses, submitButtonClasses } from '@/components/ui';
 
 export default function Login() {
@@ -16,6 +17,8 @@ export default function Login() {
                 </>
             }
         >
+            <StatusMessage />
+
             <Form action="/login" method="post" resetOnError={['password']} className="space-y-5">
                 {({ errors, processing }) => (
                     <>
@@ -37,9 +40,14 @@ export default function Login() {
                         </div>
 
                         <div>
-                            <label htmlFor="password" className={labelClasses}>
-                                Password
-                            </label>
+                            <div className="flex items-baseline justify-between">
+                                <label htmlFor="password" className={labelClasses}>
+                                    Password
+                                </label>
+                                <Link href="/forgot-password" className="text-xs text-pink hover:text-pink-light">
+                                    Forgot password?
+                                </Link>
+                            </div>
                             <input
                                 id="password"
                                 type="password"
