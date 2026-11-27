@@ -6,7 +6,9 @@ use App\Enums\Fuel;
 use App\Models\Meter;
 use App\Models\User;
 use App\Octopus\Agreement;
+use App\Octopus\GraphQL\RetrieveSmartDevices;
 use App\Octopus\OctopusConnector;
+use App\Octopus\OctopusGraphQLConnector;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +21,13 @@ class EnergyAccount
 {
     private const AGREEMENTS_CACHE_SECONDS = 3600;
 
+    private const SMART_DEVICES_CACHE_SECONDS = 86400;
+
+    private const NO_SMART_DEVICES_CACHE_SECONDS = 600;
+
     private ?OctopusConnector $octopus = null;
+
+    private ?OctopusGraphQLConnector $octopusGraphQL = null;
 
     private function __construct(private readonly User $user) {}
 
@@ -38,6 +46,11 @@ class EnergyAccount
     public function octopus(): OctopusConnector
     {
         return $this->octopus ??= new OctopusConnector($this->user->octopus_api_key);
+    }
+
+    public function octopusGraphQL(): OctopusGraphQLConnector
+    {
+        return $this->octopusGraphQL ??= new OctopusGraphQLConnector($this->user->octopus_api_key);
     }
 
     /**
@@ -108,5 +121,56 @@ class EnergyAccount
     {
         return $this->agreementAt($meter, CarbonImmutable::now())
             ?? throw new EnergyException('Octopus has no current tariff for this meter.');
+    }
+
+    /**
+     * The ID of the smart meter device (ESME or GSME) behind the meter, which
+     * live readings from an Octopus Home Mini are looked up by, or null when
+     * Octopus knows of none.
+     */
+    public function smartDeviceId(Meter $meter): ?string
+    {
+        $key = "octopus:smart-devices:user:{$this->user->id}";
+        $devices = Cache::get($key);
+
+        if (! is_array($devices)) {
+            $devices = $this->smartDevicesFromOctopus();
+
+            // Check again sooner when there are none, in case one is being set up.
+            Cache::put($key, $devices, $devices === [] ? self::NO_SMART_DEVICES_CACHE_SECONDS : self::SMART_DEVICES_CACHE_SECONDS);
+        }
+
+        return $devices["{$meter->fuel->value}:{$meter->point_number}:{$meter->serial_number}"] ?? null;
+    }
+
+    /**
+     * @return array<string, string> "fuel:point number:serial number" => device ID
+     */
+    private function smartDevicesFromOctopus(): array
+    {
+        $account = $this->octopusGraphQL()->fetch(new RetrieveSmartDevices($this->user->octopus_account_number))['account'] ?? [];
+        $devices = [];
+
+        foreach ($account['electricityAgreements'] ?? [] as $agreement) {
+            foreach ($agreement['meterPoint']['meters'] ?? [] as $meter) {
+                $deviceId = $meter['smartImportElectricityMeter']['deviceId'] ?? $meter['smartExportElectricityMeter']['deviceId'] ?? null;
+
+                if (filled($deviceId)) {
+                    $devices[Fuel::Electricity->value.":{$agreement['meterPoint']['mpan']}:{$meter['serialNumber']}"] = $deviceId;
+                }
+            }
+        }
+
+        foreach ($account['gasAgreements'] ?? [] as $agreement) {
+            foreach ($agreement['meterPoint']['meters'] ?? [] as $meter) {
+                $deviceId = $meter['smartGasMeter']['deviceId'] ?? null;
+
+                if (filled($deviceId)) {
+                    $devices[Fuel::Gas->value.":{$agreement['meterPoint']['mprn']}:{$meter['serialNumber']}"] = $deviceId;
+                }
+            }
+        }
+
+        return $devices;
     }
 }

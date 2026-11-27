@@ -14,6 +14,9 @@ use App\Octopus\Generated\Requests\Products\GasTariffStandardUnitRates;
 use App\Octopus\Generated\Requests\Products\GasTariffStandingCharges;
 use App\Octopus\Generated\Requests\Products\Product;
 use App\Octopus\Generated\Requests\Products\Products;
+use App\Octopus\GraphQL\ObtainKrakenToken;
+use App\Octopus\GraphQL\RetrieveSmartDevices;
+use App\Octopus\GraphQL\SmartMeterTelemetry;
 use App\Octopus\Requests\RetrieveAccount;
 use Carbon\CarbonImmutable;
 use Saloon\Http\Faking\MockResponse;
@@ -63,6 +66,17 @@ trait FakesOctopus
 
     /** @var array<string, string> product code => region H Economy 7 tariff code */
     protected array $octopusProductTwoRateTariffs = [];
+
+    public const SMART_DEVICE_ID = '00-11-22-33-44-55-66-77';
+
+    /** The ESME or GSME device ID Octopus has for the meter, or null for none. */
+    protected ?string $octopusSmartDeviceId = self::SMART_DEVICE_ID;
+
+    /** @var list<array<string, mixed>> Home Mini telemetry, oldest first, as SmartMeterTelemetryType fields */
+    protected array $octopusTelemetry = [];
+
+    /** @var list<array<string, mixed>> GraphQL errors smartMeterTelemetry answers with, if any */
+    protected array $octopusTelemetryErrors = [];
 
     protected function connectedUserWithMeter(array $meter = []): User
     {
@@ -144,6 +158,50 @@ trait FakesOctopus
                     ]] : [],
                 ]],
             ]),
+            ObtainKrakenToken::class => fn () => MockResponse::make(['data' => ['obtainKrakenToken' => [
+                'token' => 'kraken-token',
+                'payload' => ['exp' => now()->addHour()->getTimestamp()],
+            ]]]),
+            RetrieveSmartDevices::class => fn () => MockResponse::make(['data' => ['account' => [
+                'electricityAgreements' => $this->octopusMeterIsGas ? [] : [['meterPoint' => [
+                    'mpan' => self::MPAN,
+                    'meters' => [[
+                        'serialNumber' => self::SERIAL,
+                        'smartImportElectricityMeter' => $this->octopusSmartDeviceId === null ? null : ['deviceId' => $this->octopusSmartDeviceId],
+                        'smartExportElectricityMeter' => null,
+                    ]],
+                ]]],
+                'gasAgreements' => $this->octopusMeterIsGas ? [['meterPoint' => [
+                    'mprn' => $this->octopusGasMprn,
+                    'meters' => [[
+                        'serialNumber' => self::SERIAL,
+                        'smartGasMeter' => $this->octopusSmartDeviceId === null ? null : ['deviceId' => $this->octopusSmartDeviceId],
+                    ]],
+                ]]] : [],
+            ]]]),
+            SmartMeterTelemetry::class => function (PendingRequest $request) {
+                if ($this->octopusTelemetryErrors !== []) {
+                    return MockResponse::make(['errors' => $this->octopusTelemetryErrors, 'data' => ['smartMeterTelemetry' => null]]);
+                }
+
+                $variables = (array) $request->body()->get('variables');
+
+                if (($variables['deviceId'] ?? null) !== $this->octopusSmartDeviceId) {
+                    return MockResponse::make(['errors' => [['message' => 'Smart meter not found.', 'extensions' => ['errorCode' => 'KT-GB-4050']]], 'data' => ['smartMeterTelemetry' => null]]);
+                }
+
+                if (! isset($variables['start'])) {
+                    return MockResponse::make(['data' => ['smartMeterTelemetry' => array_slice($this->octopusTelemetry, -1)]]);
+                }
+
+                $start = CarbonImmutable::parse($variables['start']);
+                $end = CarbonImmutable::parse($variables['end']);
+
+                return MockResponse::make(['data' => ['smartMeterTelemetry' => collect($this->octopusTelemetry)
+                    ->filter(fn (array $reading) => CarbonImmutable::parse($reading['readAt'])->betweenIncluded($start, $end))
+                    ->values()
+                    ->all()]]);
+            },
             ElectricityConsumption::class => $consumption,
             GasConsumption::class => $consumption,
             ElectricityTariffStandardUnitRates::class => $rates($this->octopusUnitRates),
