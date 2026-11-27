@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+readonly DOMAIN=energymcp.test
+readonly DOMAINS=("$DOMAIN")
+readonly LOOPBACK_ADDRESS=127.0.0.3
+readonly PROXY_HTTP_PORT=8180
+readonly PROXY_HTTPS_PORT=8543
+readonly PF_ANCHOR=com.apple/test.energymcp
+readonly PF_RULES=/etc/pf.anchors/test.energymcp
+readonly LAUNCH_DAEMON=/Library/LaunchDaemons/test.energymcp.loopback.plist
+readonly CADDY_ROOT_CERTIFICATE=/data/caddy/pki/authorities/local/root.crt
+
+point_domains_at_loopback_address() {
+    local domain
+    for domain in "${DOMAINS[@]}"; do
+        if ! grep -qE "^${LOOPBACK_ADDRESS}[[:space:]]+${domain}\$" /etc/hosts; then
+            echo "${LOOPBACK_ADDRESS} ${domain}" | sudo tee -a /etc/hosts >/dev/null
+        fi
+    done
+}
+
+write_port_redirects() {
+    sudo tee "$PF_RULES" >/dev/null <<RULES
+rdr pass on lo0 inet proto tcp from any to ${LOOPBACK_ADDRESS} port 80 -> 127.0.0.1 port ${PROXY_HTTP_PORT}
+rdr pass on lo0 inet proto tcp from any to ${LOOPBACK_ADDRESS} port 443 -> 127.0.0.1 port ${PROXY_HTTPS_PORT}
+RULES
+}
+
+apply_redirects_at_every_boot() {
+    sudo tee "$LAUNCH_DAEMON" >/dev/null <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>test.energymcp.loopback</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>/sbin/ifconfig lo0 alias ${LOOPBACK_ADDRESS} up; /sbin/pfctl -a ${PF_ANCHOR} -f ${PF_RULES}; /sbin/pfctl -E</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
+PLIST
+
+    sudo launchctl bootout system "$LAUNCH_DAEMON" 2>/dev/null || true
+    sudo launchctl bootstrap system "$LAUNCH_DAEMON"
+}
+
+trust_caddy_certificate_authority() {
+    local certificate
+    certificate=$(mktemp)
+
+    docker compose up -d proxy
+    until docker compose exec -T proxy test -f "$CADDY_ROOT_CERTIFICATE"; do
+        sleep 1
+    done
+    docker compose exec -T proxy cat "$CADDY_ROOT_CERTIFICATE" >"$certificate"
+
+    sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain "$certificate"
+    rm -f "$certificate"
+}
+
+forget_cached_lookups() {
+    sudo dscacheutil -flushcache
+    sudo killall -HUP mDNSResponder
+}
+
+point_domains_at_loopback_address
+write_port_redirects
+apply_redirects_at_every_boot
+trust_caddy_certificate_authority
+forget_cached_lookups
+
+printf "https://%s is ready\n" "${DOMAINS[@]}"

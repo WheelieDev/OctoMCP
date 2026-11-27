@@ -1,0 +1,93 @@
+name: energymcp
+
+x-app: &app
+  image: energymcp-dev
+  working_dir: ${PWD}
+  environment:
+    GH_TOKEN: ${GH_TOKEN:-}
+  volumes:
+    - .:${PWD}
+    - node_modules:${PWD}/node_modules
+
+services:
+  setup:
+    <<: *app
+    build:
+      context: .kiri
+    command: .kiri/run .kiri/setup
+    depends_on:
+      database:
+        condition: service_healthy
+
+  app:
+    <<: *app
+    command: .kiri/run php artisan serve --host=0.0.0.0 --port=8000
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  proxy:
+    image: caddy:2.10.2-alpine
+    ports:
+      - "8180:80"
+      - "8543:443"
+    volumes:
+      - ./.kiri/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      - app
+
+  assets:
+    <<: *app
+    command: .kiri/run npx vite
+    environment:
+      GH_TOKEN: ${GH_TOKEN:-}
+      VITE_PROXIED_ORIGIN: https://energymcp.test
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  queue:
+    <<: *app
+    command: .kiri/run php artisan queue:work --tries=3 --timeout=180
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+
+  logs:
+    <<: *app
+    command: .kiri/run php artisan pail
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  database:
+    image: mariadb:10.11
+    environment:
+      MARIADB_DATABASE: energymcp
+      MARIADB_USER: energymcp
+      MARIADB_PASSWORD: energymcp
+      MARIADB_ROOT_PASSWORD: energymcp
+    ports:
+      - "3308:3306"
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4-alpine
+
+  mailpit:
+    image: axllent/mailpit:v1.31.6
+    ports:
+      - "8026:8025"
+
+volumes:
+  caddy:
+  database:
+  node_modules:

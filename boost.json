@@ -18,6 +18,7 @@
         "testing-best-practices",
         "mcp-development",
         "passport-development",
+        "inertia-react-development",
         "tailwindcss-development"
     ]
 }

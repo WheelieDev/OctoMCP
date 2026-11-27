@@ -1,0 +1,17 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+energymcp.test {
+	tls internal
+
+	handle /vite/* {
+		reverse_proxy assets:5173
+	}
+
+	handle {
+		reverse_proxy app:8000
+	}
+}

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+run_step() {
+    local label=$1
+    shift
+    local started_at=$SECONDS
+    printf '\n==> %s\n' "$label"
+    "$@"
+    printf '==> %s finished in %ss\n' "$label" "$((SECONDS - started_at))"
+}
+
+install_composer_dependencies() {
+    composer install --no-interaction --prefer-dist --no-progress
+}
+
+install_npm_dependencies() {
+    local installed_marker=node_modules/.kiri-installed
+
+    if [ -f "$installed_marker" ] && [ "$installed_marker" -nt package-lock.json ]; then
+        echo "node_modules already matches package-lock.json"
+        return
+    fi
+
+    npm ci --no-audit --no-fund
+    touch "$installed_marker"
+}
+
+configure_environment() {
+    [ -f .env ] || cp -- .env.example .env
+    grep -q '^APP_KEY=base64:' .env || php artisan key:generate --no-interaction
+    [ -f storage/oauth-private.key ] || php artisan passport:keys --no-interaction
+}
+
+compile_assets() {
+    npm run build
+}
+
+migrate_database() {
+    php artisan migrate --force --no-interaction
+}
+
+run_step "Install Composer dependencies" install_composer_dependencies
+run_step "Install npm dependencies" install_npm_dependencies
+run_step "Configure Laravel environment" configure_environment
+run_step "Compile assets" compile_assets
+run_step "Migrate database" migrate_database

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+is_a_test_run() {
+    [[ "$*" == *"pest"* || "$*" == *"phpunit"* || "$*" == *"artisan test"* ]]
+}
+
+if is_a_test_run "$@"; then
+    echo "Tests must not inherit the Kiri app environment: its real environment variables beat phpunit.xml, so they would wipe the development database." >&2
+    echo "Run them on the host instead, php artisan test" >&2
+    exit 64
+fi
+
+[ -f .kiri/app-environment ] || cp .kiri/app-environment.example .kiri/app-environment
+
+set -a
+source .kiri/app-environment
+set +a
+
+exec "$@"
