@@ -13,8 +13,8 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Passport\Contracts\OAuthenticatable;
 use Laravel\Passport\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password', 'octopus_api_key'])]
-#[Hidden(['password', 'remember_token', 'octopus_api_key'])]
+#[Fillable(['name', 'email', 'password', 'octopus_api_key', 'octopus_account_number'])]
+#[Hidden(['password', 'remember_token', 'octopus_api_key', 'octopus_account_number'])]
 class User extends Authenticatable implements OAuthenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -31,7 +31,13 @@ class User extends Authenticatable implements OAuthenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'octopus_api_key' => 'encrypted',
+            'octopus_account_number' => 'encrypted',
         ];
+    }
+
+    public function hasConnectedOctopus(): bool
+    {
+        return filled($this->octopus_api_key) && filled($this->octopus_account_number);
     }
 
     /**

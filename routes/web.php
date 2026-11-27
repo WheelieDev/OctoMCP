@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SetupController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/settings')->name('home');
@@ -12,8 +13,13 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware('auth')->group(function () {
-    Route::get('settings', [SettingsController::class, 'edit'])->name('settings');
-    Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
+    Route::get('settings', [SettingsController::class, 'show'])->name('settings');
+
+    Route::redirect('setup', '/setup/connect');
+    Route::get('setup/connect', [SetupController::class, 'connect'])->name('setup.connect');
+    Route::post('setup/connect', [SetupController::class, 'storeConnection'])->middleware('throttle:10,1')->name('setup.connect.store');
+    Route::get('setup/meters', [SetupController::class, 'meters'])->name('setup.meters');
+    Route::post('setup/meters', [SetupController::class, 'storeMeters'])->middleware('throttle:10,1')->name('setup.meters.store');
 
     Route::post('logout', [LoginController::class, 'destroy'])->name('logout');
 });

@@ -22,6 +22,7 @@ class MeterFactory extends Factory
             'fuel' => Fuel::Electricity,
             'point_number' => fake()->numerify('#############'),
             'serial_number' => fake()->bothify('##?#######'),
+            'is_export' => false,
         ];
     }
 

@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * An Octopus meter: the meter point number (MPAN for electricity, MPRN for
  * gas) and the serial number are what Octopus's consumption API needs.
  */
-#[Fillable(['fuel', 'point_number', 'serial_number'])]
+#[Fillable(['fuel', 'point_number', 'serial_number', 'is_export'])]
 class Meter extends Model
 {
     /** @use HasFactory<MeterFactory> */
@@ -28,6 +28,7 @@ class Meter extends Model
             'fuel' => Fuel::class,
             'point_number' => 'encrypted',
             'serial_number' => 'encrypted',
+            'is_export' => 'boolean',
         ];
     }
 

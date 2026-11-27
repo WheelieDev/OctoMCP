@@ -61,7 +61,7 @@ class LoginTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('settings'))
+            ->get(route('setup.connect'))
             ->assertInertia(fn (Assert $page) => $page->where('auth.user.email', $user->email));
     }
 

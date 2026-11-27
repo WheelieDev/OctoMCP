@@ -1,0 +1,237 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Fuel;
+use App\Models\Meter;
+use App\Models\User;
+use App\Octopus\Requests\RetrieveAccount;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
+use Saloon\Laravel\Facades\Saloon;
+use Tests\TestCase;
+
+class SetupTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ACCOUNT = 'A-1234ABCD';
+
+    private const ELECTRICITY = 'electricity:1200012345678:21L1234567';
+
+    private const EXPORT = 'electricity:1200098765432:21L1234567';
+
+    private const GAS = 'gas:1234567890:E6S12345678';
+
+    private function fakeOctopusAccount(): void
+    {
+        Saloon::fake([
+            RetrieveAccount::class => MockResponse::make([
+                'number' => self::ACCOUNT,
+                'properties' => [
+                    [
+                        'id' => 1,
+                        'moved_out_at' => '2023-01-01T00:00:00Z',
+                        'electricity_meter_points' => [
+                            ['mpan' => '1900000000001', 'is_export' => false, 'meters' => [['serial_number' => 'OLD123']]],
+                        ],
+                        'gas_meter_points' => [],
+                    ],
+                    [
+                        'id' => 2,
+                        'moved_out_at' => null,
+                        'electricity_meter_points' => [
+                            ['mpan' => '1200012345678', 'is_export' => false, 'meters' => [['serial_number' => '21L1234567']]],
+                            ['mpan' => '1200098765432', 'is_export' => true, 'meters' => [['serial_number' => '21L1234567']]],
+                        ],
+                        'gas_meter_points' => [
+                            ['mprn' => '1234567890', 'meters' => [['serial_number' => 'E6S12345678'], ['serial_number' => '']]],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+    }
+
+    private function connectedUser(): User
+    {
+        return User::factory()->create([
+            'octopus_api_key' => 'sk_live_saved',
+            'octopus_account_number' => self::ACCOUNT,
+        ]);
+    }
+
+    public function test_first_time_users_are_sent_to_the_wizard_after_logging_in(): void
+    {
+        $user = User::factory()->create();
+
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password'])
+            ->assertRedirect(route('settings'));
+
+        $this->get(route('settings'))->assertRedirect(route('setup.connect'));
+    }
+
+    public function test_the_connect_step_never_shows_the_api_key(): void
+    {
+        $response = $this->actingAs($this->connectedUser())->get(route('setup.connect'));
+
+        $response->assertInertia(fn (Assert $page) => $page
+            ->component('setup/connect')
+            ->where('hasApiKey', true)
+            ->where('accountNumber', self::ACCOUNT));
+
+        $this->assertStringNotContainsString('sk_live_saved', $response->getContent());
+    }
+
+    public function test_connecting_checks_the_details_with_octopus_and_saves_them_encrypted(): void
+    {
+        $this->fakeOctopusAccount();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('setup.connect.store'), [
+            'octopus_api_key' => ' sk_live_new ',
+            'octopus_account_number' => ' a-1234abcd ',
+        ])->assertRedirect(route('setup.meters'));
+
+        Saloon::assertSent(function (RetrieveAccount $request, $response) {
+            $pending = $response->getPendingRequest();
+
+            return $pending instanceof PendingRequest
+                && $pending->getUrl() === config('services.octopus.url').'/v1/accounts/A-1234ABCD/'
+                && $pending->headers()->get('Authorization') === 'Basic '.base64_encode('sk_live_new:');
+        });
+
+        $user->refresh();
+        $this->assertSame('sk_live_new', $user->octopus_api_key);
+        $this->assertSame(self::ACCOUNT, $user->octopus_account_number);
+        $this->assertNotSame(self::ACCOUNT, $user->getRawOriginal('octopus_account_number'));
+        $this->assertArrayNotHasKey('octopus_account_number', $user->toArray());
+    }
+
+    public function test_details_octopus_rejects_are_not_saved(): void
+    {
+        Saloon::fake([RetrieveAccount::class => MockResponse::make(['detail' => 'Invalid API key.'], 401)]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('setup.connect.store'), [
+            'octopus_api_key' => 'sk_live_wrong',
+            'octopus_account_number' => self::ACCOUNT,
+        ])->assertSessionHasErrors('octopus_account_number');
+
+        $this->assertFalse($user->fresh()->hasConnectedOctopus());
+    }
+
+    public function test_an_octopus_outage_is_reported_without_saving(): void
+    {
+        Saloon::fake([RetrieveAccount::class => MockResponse::make([], 503)]);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('setup.connect.store'), [
+            'octopus_api_key' => 'sk_live_new',
+            'octopus_account_number' => self::ACCOUNT,
+        ])->assertSessionHasErrors(['octopus_account_number' => 'We could not reach Octopus just now. Please try again in a moment.']);
+
+        $this->assertFalse($user->fresh()->hasConnectedOctopus());
+    }
+
+    public function test_account_numbers_must_look_like_octopus_ones(): void
+    {
+        $this->actingAs(User::factory()->create())->post(route('setup.connect.store'), [
+            'octopus_api_key' => 'sk_live_new',
+            'octopus_account_number' => '12345678',
+        ])->assertSessionHasErrors('octopus_account_number');
+
+        Saloon::assertNothingSent();
+    }
+
+    public function test_a_saved_api_key_is_kept_when_left_blank(): void
+    {
+        $this->fakeOctopusAccount();
+        $user = $this->connectedUser();
+
+        $this->actingAs($user)->post(route('setup.connect.store'), [
+            'octopus_api_key' => '',
+            'octopus_account_number' => self::ACCOUNT,
+        ])->assertRedirect(route('setup.meters'));
+
+        $this->assertSame('sk_live_saved', $user->fresh()->octopus_api_key);
+    }
+
+    public function test_the_meters_step_lists_meters_at_the_current_home_all_chosen(): void
+    {
+        $this->fakeOctopusAccount();
+
+        $this->actingAs($this->connectedUser())
+            ->get(route('setup.meters'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('setup/meters')
+                ->has('meters', 3)
+                ->where('meters.1.is_export', true)
+                ->where('selected', [self::ELECTRICITY, self::EXPORT, self::GAS]));
+    }
+
+    public function test_the_meters_step_needs_a_connection_first(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->get(route('setup.meters'))
+            ->assertRedirect(route('setup.connect'));
+    }
+
+    public function test_the_meters_step_shows_an_outage_instead_of_redirecting(): void
+    {
+        Saloon::fake([RetrieveAccount::class => MockResponse::make([], 503)]);
+
+        $this->actingAs($this->connectedUser())
+            ->get(route('setup.meters'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('setup/meters')->whereNot('unavailable', null));
+    }
+
+    public function test_choosing_meters_saves_them_and_finishes_on_settings(): void
+    {
+        $this->fakeOctopusAccount();
+        $user = $this->connectedUser();
+
+        $this->actingAs($user)
+            ->post(route('setup.meters.store'), ['meters' => [self::ELECTRICITY, self::EXPORT]])
+            ->assertRedirect(route('settings'));
+
+        $meters = $user->meters()->get();
+        $this->assertSame([Fuel::Electricity, Fuel::Electricity], $meters->pluck('fuel')->all());
+        $this->assertSame([false, true], $meters->pluck('is_export')->all());
+
+        $this->get(route('settings'))->assertInertia(fn (Assert $page) => $page
+            ->component('settings')
+            ->where('accountNumber', self::ACCOUNT)
+            ->has('meters', 2));
+    }
+
+    public function test_meters_not_on_the_octopus_account_cannot_be_saved(): void
+    {
+        $this->fakeOctopusAccount();
+        $user = $this->connectedUser();
+
+        $this->actingAs($user)
+            ->post(route('setup.meters.store'), ['meters' => ['electricity:9999999999999:FORGED']])
+            ->assertSessionHasErrors('meters');
+
+        $this->assertSame(0, $user->meters()->count());
+    }
+
+    public function test_re_importing_replaces_the_saved_meters_and_preselects_them(): void
+    {
+        $this->fakeOctopusAccount();
+        $user = $this->connectedUser();
+        Meter::factory()->gas()->for($user)->create(['point_number' => '1234567890', 'serial_number' => 'E6S12345678']);
+
+        $this->actingAs($user)
+            ->get(route('setup.meters'))
+            ->assertInertia(fn (Assert $page) => $page->where('selected', [self::GAS]));
+
+        $this->post(route('setup.meters.store'), ['meters' => [self::ELECTRICITY]]);
+
+        $this->assertSame(['1200012345678'], $user->meters()->get()->pluck('point_number')->all());
+    }
+}
