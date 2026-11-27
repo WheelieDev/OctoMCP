@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Enums\Fuel;
 use App\Models\Meter;
 use App\Models\User;
+use App\Octopus\Generated\Requests\ElectricityMeterPoints\ElectricityConsumption;
+use App\Octopus\Generated\Requests\GasMeterPoints\GasConsumption;
 use App\Octopus\Requests\RetrieveAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -25,8 +27,29 @@ class SetupTest extends TestCase
 
     private const GAS = 'gas:1234567890:E6S12345678';
 
-    private function fakeOctopusAccount(): void
-    {
+    /**
+     * @param  array<int, array<string, mixed>>|null  $electricityMeterPoints  the current property's, defaulting to an import and an export meter
+     * @param  array<string, int>  $consumptionStatuses  serial number => HTTP status of its consumption request
+     * @param  array<int, string>  $serialsWithoutReadings
+     */
+    private function fakeOctopusAccount(
+        ?array $electricityMeterPoints = null,
+        array $serialsWithoutReadings = [],
+        array $consumptionStatuses = [],
+    ): void {
+        $consumption = function (PendingRequest $request) use ($serialsWithoutReadings, $consumptionStatuses) {
+            preg_match('#/meters/([^/]+)/consumption/#', $request->getUrl(), $match);
+            $serial = urldecode($match[1]);
+
+            if (isset($consumptionStatuses[$serial])) {
+                return MockResponse::make([], $consumptionStatuses[$serial]);
+            }
+
+            return MockResponse::make(in_array($serial, $serialsWithoutReadings, true)
+                ? ['count' => 0, 'results' => []]
+                : ['count' => 48, 'results' => [['consumption' => 0.2, 'interval_start' => '2026-11-25T23:30:00Z', 'interval_end' => '2026-11-26T00:00:00Z']]]);
+        };
+
         Saloon::fake([
             RetrieveAccount::class => MockResponse::make([
                 'number' => self::ACCOUNT,
@@ -42,7 +65,7 @@ class SetupTest extends TestCase
                     [
                         'id' => 2,
                         'moved_out_at' => null,
-                        'electricity_meter_points' => [
+                        'electricity_meter_points' => $electricityMeterPoints ?? [
                             ['mpan' => '1200012345678', 'is_export' => false, 'meters' => [['serial_number' => '21L1234567']]],
                             ['mpan' => '1200098765432', 'is_export' => true, 'meters' => [['serial_number' => '21L1234567']]],
                         ],
@@ -52,7 +75,21 @@ class SetupTest extends TestCase
                     ],
                 ],
             ]),
+            ElectricityConsumption::class => $consumption,
+            GasConsumption::class => $consumption,
         ]);
+    }
+
+    /**
+     * An electricity meter point whose old meter was replaced by a smart one.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function replacedMeterPoint(): array
+    {
+        return [
+            ['mpan' => '1200012345678', 'is_export' => false, 'meters' => [['serial_number' => 'OLDMETER1'], ['serial_number' => '21L1234567']]],
+        ];
     }
 
     private function connectedUser(): User
@@ -233,5 +270,51 @@ class SetupTest extends TestCase
         $this->post(route('setup.meters.store'), ['meters' => [self::ELECTRICITY]]);
 
         $this->assertSame(['1200012345678'], $user->meters()->get()->pluck('point_number')->all());
+    }
+
+    public function test_a_replaced_meter_is_left_out_when_another_meter_on_its_mpan_has_readings(): void
+    {
+        $this->fakeOctopusAccount($this->replacedMeterPoint(), serialsWithoutReadings: ['OLDMETER1']);
+
+        $this->actingAs($this->connectedUser())
+            ->get(route('setup.meters'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('meters.0.key', self::ELECTRICITY)
+                ->where('meters.0.latest_reading_at', '2026-11-26T00:00:00+00:00')
+                ->where('meters.1.key', self::GAS)
+                ->has('meters', 2));
+    }
+
+    public function test_a_replaced_meter_cannot_be_saved(): void
+    {
+        $this->fakeOctopusAccount($this->replacedMeterPoint(), serialsWithoutReadings: ['OLDMETER1']);
+        $user = $this->connectedUser();
+
+        $this->actingAs($user)
+            ->post(route('setup.meters.store'), ['meters' => ['electricity:1200012345678:OLDMETER1']])
+            ->assertSessionHasErrors('meters');
+
+        $this->assertSame(0, $user->meters()->count());
+    }
+
+    public function test_meters_without_smart_readings_are_all_kept_when_none_on_the_mpan_has_any(): void
+    {
+        $this->fakeOctopusAccount($this->replacedMeterPoint(), serialsWithoutReadings: ['OLDMETER1', '21L1234567']);
+
+        $this->actingAs($this->connectedUser())
+            ->get(route('setup.meters'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('meters', 3)
+                ->where('meters.0.latest_reading_at', null)
+                ->where('meters.1.latest_reading_at', null));
+    }
+
+    public function test_a_meter_whose_readings_cannot_be_checked_is_kept(): void
+    {
+        $this->fakeOctopusAccount($this->replacedMeterPoint(), consumptionStatuses: ['OLDMETER1' => 500]);
+
+        $this->actingAs($this->connectedUser())
+            ->get(route('setup.meters'))
+            ->assertInertia(fn (Assert $page) => $page->has('meters', 3));
     }
 }

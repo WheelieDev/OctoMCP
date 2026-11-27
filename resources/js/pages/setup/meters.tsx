@@ -11,6 +11,7 @@ interface OctopusMeter {
     point_number: string;
     serial_number: string;
     is_export: boolean;
+    latest_reading_at: string | null;
 }
 
 interface Props {
@@ -26,6 +27,11 @@ const describe = (meter: OctopusMeter) => {
 
     return meter.is_export ? 'Electricity export' : 'Electricity';
 };
+
+const latestReading = (meter: OctopusMeter) =>
+    meter.latest_reading_at
+        ? `Last reading ${new Date(meter.latest_reading_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
+        : 'No smart readings yet';
 
 export default function Meters({ meters, selected, unavailable }: Props) {
     const form = useForm({ meters: selected });
@@ -81,6 +87,7 @@ export default function Meters({ meters, selected, unavailable }: Props) {
                                         {meter.fuel === 'gas' ? 'MPRN' : 'MPAN'} {meter.point_number} · Serial{' '}
                                         {meter.serial_number}
                                     </span>
+                                    <span className="block text-xs text-lavender/70">{latestReading(meter)}</span>
                                 </span>
                             </label>
                         ))}
