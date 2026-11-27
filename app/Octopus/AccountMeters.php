@@ -34,13 +34,18 @@ class AccountMeters
         $octopus = new OctopusConnector($apiKey);
 
         try {
-            $meters = $octopus->retrieveAccount($accountNumber)->dto();
+            $account = $octopus->retrieveAccount($accountNumber)->dto();
         } catch (UnauthorizedException|ForbiddenException|NotFoundException $exception) {
             throw new OctopusCredentialsRejected(previous: $exception);
         }
 
+        $now = CarbonImmutable::now();
+
         return $this->withoutReplacedMeters(
-            $meters->map(fn (OctopusMeter $meter) => $meter->withReadings(...$this->readingsFor($octopus, $meter))),
+            $account->meters->map(fn (OctopusMeter $meter) => $meter
+                ->withReadings(...$this->readingsFor($octopus, $meter))
+                ->withTwoRate((bool) $account->agreementsFor($meter->fuel, $meter->pointNumber)
+                    ->first(fn (Agreement $agreement) => $agreement->covers($now))?->tariff->isMultiRate())),
         );
     }
 

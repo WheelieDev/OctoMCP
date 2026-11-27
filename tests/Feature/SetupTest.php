@@ -317,4 +317,99 @@ class SetupTest extends TestCase
             ->get(route('setup.meters'))
             ->assertInertia(fn (Assert $page) => $page->has('meters', 3));
     }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function economy7MeterPoint(): array
+    {
+        return [[
+            'mpan' => '1200012345678',
+            'is_export' => false,
+            'meters' => [['serial_number' => '21L1234567']],
+            'agreements' => [
+                ['tariff_code' => 'E-1R-VAR-22-11-01-H', 'valid_from' => '2024-01-01T00:00:00Z', 'valid_to' => '2025-01-01T00:00:00Z'],
+                ['tariff_code' => 'E-2R-VAR-22-11-01-H', 'valid_from' => '2025-01-01T00:00:00Z', 'valid_to' => null],
+            ],
+        ]];
+    }
+
+    public function test_economy_7_meters_are_flagged_with_the_default_night_hours_filled_in(): void
+    {
+        $this->fakeOctopusAccount($this->economy7MeterPoint());
+
+        $this->actingAs($this->connectedUser())
+            ->get(route('setup.meters'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('meters.0.is_two_rate', true)
+                ->where('meters.1.is_two_rate', false)
+                ->where('nightWindows', [self::ELECTRICITY => ['start' => '00:30', 'end' => '07:30']]));
+    }
+
+    public function test_night_hours_are_saved_for_economy_7_meters_only(): void
+    {
+        $this->fakeOctopusAccount($this->economy7MeterPoint());
+        $user = $this->connectedUser();
+
+        $this->actingAs($user)->post(route('setup.meters.store'), [
+            'meters' => [self::ELECTRICITY, self::GAS],
+            'night_windows' => [
+                self::ELECTRICITY => ['start' => '23:00', 'end' => '06:00'],
+                self::GAS => ['start' => '01:00', 'end' => '08:00'],
+            ],
+        ])->assertRedirect(route('settings'));
+
+        $electricity = $user->meters()->where('fuel', 'electricity')->first();
+        $this->assertSame(['23:00', '06:00'], [$electricity->night_starts_at, $electricity->night_ends_at]);
+        $this->assertNull($user->meters()->where('fuel', 'gas')->first()->night_starts_at);
+    }
+
+    public function test_night_hours_must_be_on_the_hour_or_half_hour_and_differ(): void
+    {
+        $this->fakeOctopusAccount($this->economy7MeterPoint());
+
+        $this->actingAs($this->connectedUser())->post(route('setup.meters.store'), [
+            'meters' => [self::ELECTRICITY],
+            'night_windows' => [self::ELECTRICITY => ['start' => '00:45', 'end' => '00:45']],
+        ])->assertSessionHasErrors(['night_windows.'.self::ELECTRICITY.'.start', 'night_windows.'.self::ELECTRICITY.'.end']);
+    }
+
+    public function test_re_importing_fills_in_the_night_hours_already_saved(): void
+    {
+        $this->fakeOctopusAccount($this->economy7MeterPoint());
+        $user = $this->connectedUser();
+        Meter::factory()->for($user)->create(['point_number' => '1200012345678', 'serial_number' => '21L1234567', 'night_starts_at' => '22:00', 'night_ends_at' => '05:00']);
+
+        $this->actingAs($user)
+            ->get(route('setup.meters'))
+            ->assertInertia(fn (Assert $page) => $page->where('nightWindows', [self::ELECTRICITY => ['start' => '22:00', 'end' => '05:00']]));
+    }
+
+    public function test_settings_show_and_change_an_electricity_meter_s_night_hours(): void
+    {
+        $user = $this->connectedUser();
+        $meter = Meter::factory()->for($user)->create();
+
+        $this->actingAs($user)->get(route('settings'))->assertInertia(fn (Assert $page) => $page
+            ->where('meters.0.night_window', ['start' => '00:30', 'end' => '07:30', 'is_default' => true]));
+
+        $this->patch(route('settings.meters.night-window', $meter), ['start' => '23:30', 'end' => '06:30'])
+            ->assertRedirect(route('settings'));
+
+        $this->assertSame('23:30', $meter->fresh()->night_starts_at);
+        $this->get(route('settings'))->assertInertia(fn (Assert $page) => $page
+            ->where('meters.0.night_window', ['start' => '23:30', 'end' => '06:30', 'is_default' => false]));
+    }
+
+    public function test_night_hours_cannot_be_set_on_someone_else_s_meter_or_a_gas_meter(): void
+    {
+        $user = $this->connectedUser();
+        $gas = Meter::factory()->gas()->for($user)->create();
+        $someoneElses = Meter::factory()->create();
+
+        $this->actingAs($user)->patch(route('settings.meters.night-window', $someoneElses), ['start' => '23:30', 'end' => '06:30'])->assertNotFound();
+        $this->patch(route('settings.meters.night-window', $gas), ['start' => '23:30', 'end' => '06:30'])->assertNotFound();
+
+        $this->assertNull($someoneElses->fresh()->night_starts_at);
+    }
 }

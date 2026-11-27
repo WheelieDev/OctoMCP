@@ -2,6 +2,11 @@
 
 namespace App\Mcp\Servers;
 
+use App\Mcp\Tools\CompareTariffs;
+use App\Mcp\Tools\GetConsumption;
+use App\Mcp\Tools\GetCost;
+use App\Mcp\Tools\GetMyMeters;
+use App\Mcp\Tools\GetPrices;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -9,11 +14,15 @@ use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('Octo MCP')]
 #[Version('0.0.1')]
-#[Instructions('Answers questions about the signed-in user\'s Octopus Energy account: their meters, consumption and tariffs.')]
+#[Instructions('Answers questions about the signed-in user\'s Octopus Energy account in the UK: their meters, energy use, costs, tariff prices and whether another Octopus tariff would be cheaper. Start with get_my_meters to find the meter_id the other tools take. Readings come from smart meters and usually run up to the end of yesterday. Money is in pounds and prices in pence per kWh, including VAT.')]
 class OctoServer extends Server
 {
     protected array $tools = [
-        //
+        GetMyMeters::class,
+        GetConsumption::class,
+        GetCost::class,
+        GetPrices::class,
+        CompareTariffs::class,
     ];
 
     protected array $resources = [

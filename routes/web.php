@@ -14,6 +14,7 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('settings', [SettingsController::class, 'show'])->name('settings');
+    Route::patch('settings/meters/{meter}/night-window', [SettingsController::class, 'updateNightWindow'])->name('settings.meters.night-window');
 
     Route::redirect('setup', '/setup/connect');
     Route::get('setup/connect', [SetupController::class, 'connect'])->name('setup.connect');

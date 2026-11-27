@@ -3,8 +3,12 @@
 namespace App\Octopus\Requests;
 
 use App\Enums\Fuel;
+use App\Octopus\Agreement;
+use App\Octopus\OctopusAccount;
 use App\Octopus\OctopusMeter;
-use Illuminate\Support\Collection;
+use App\Octopus\TariffCode;
+use Carbon\CarbonImmutable;
+use InvalidArgumentException;
 use Saloon\Enums\Method;
 use Saloon\Http\Request;
 use Saloon\Http\Response;
@@ -27,45 +31,69 @@ class RetrieveAccount extends Request
     }
 
     /**
-     * The meters at the account's current property (the one not moved out of).
-     *
-     * @return Collection<int, OctopusMeter>
+     * The meters and tariff history at the account's current property (the
+     * one not moved out of).
      */
-    public function createDtoFromResponse(Response $response): Collection
-    {
-        return collect($response->json('properties', []))
-            ->filter(fn (array $property) => blank($property['moved_out_at'] ?? null))
-            ->flatMap(fn (array $property) => [
-                ...$this->metersFrom($property['electricity_meter_points'] ?? [], Fuel::Electricity, 'mpan'),
-                ...$this->metersFrom($property['gas_meter_points'] ?? [], Fuel::Gas, 'mprn'),
-            ])
-            ->unique(fn (OctopusMeter $meter) => $meter->key())
-            ->values();
-    }
-
-    /**
-     * @param  array<int, array<string, mixed>>  $meterPoints
-     * @return array<int, OctopusMeter>
-     */
-    private function metersFrom(array $meterPoints, Fuel $fuel, string $pointNumberField): array
+    public function createDtoFromResponse(Response $response): OctopusAccount
     {
         $meters = [];
+        $agreements = [];
 
-        foreach ($meterPoints as $meterPoint) {
-            foreach ($meterPoint['meters'] ?? [] as $meter) {
-                if (blank($meter['serial_number'] ?? null) || blank($meterPoint[$pointNumberField] ?? null)) {
-                    continue;
+        foreach ($response->json('properties', []) as $property) {
+            if (filled($property['moved_out_at'] ?? null)) {
+                continue;
+            }
+
+            foreach ([[Fuel::Electricity, 'electricity_meter_points', 'mpan'], [Fuel::Gas, 'gas_meter_points', 'mprn']] as [$fuel, $field, $pointNumberField]) {
+                foreach ($property[$field] ?? [] as $meterPoint) {
+                    $pointNumber = (string) ($meterPoint[$pointNumberField] ?? '');
+
+                    if ($pointNumber === '') {
+                        continue;
+                    }
+
+                    foreach ($meterPoint['meters'] ?? [] as $meter) {
+                        if (filled($meter['serial_number'] ?? null)) {
+                            $meters[] = new OctopusMeter(
+                                fuel: $fuel,
+                                pointNumber: $pointNumber,
+                                serialNumber: (string) $meter['serial_number'],
+                                isExport: (bool) ($meterPoint['is_export'] ?? false),
+                            );
+                        }
+                    }
+
+                    $agreements["{$fuel->value}:{$pointNumber}"] = $this->agreementsFrom($meterPoint['agreements'] ?? []);
                 }
-
-                $meters[] = new OctopusMeter(
-                    fuel: $fuel,
-                    pointNumber: (string) $meterPoint[$pointNumberField],
-                    serialNumber: (string) $meter['serial_number'],
-                    isExport: (bool) ($meterPoint['is_export'] ?? false),
-                );
             }
         }
 
-        return $meters;
+        return new OctopusAccount(
+            collect($meters)->unique(fn (OctopusMeter $meter) => $meter->key())->values(),
+            $agreements,
+        );
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $agreements
+     * @return list<Agreement>
+     */
+    private function agreementsFrom(array $agreements): array
+    {
+        $parsed = [];
+
+        foreach ($agreements as $agreement) {
+            try {
+                $parsed[] = new Agreement(
+                    TariffCode::parse((string) ($agreement['tariff_code'] ?? '')),
+                    CarbonImmutable::parse($agreement['valid_from']),
+                    blank($agreement['valid_to'] ?? null) ? null : CarbonImmutable::parse($agreement['valid_to']),
+                );
+            } catch (InvalidArgumentException) {
+                // A tariff code in a format we do not know: leave that period out.
+            }
+        }
+
+        return $parsed;
     }
 }

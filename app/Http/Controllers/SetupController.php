@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Energy\NightWindow;
 use App\Http\Requests\ConnectOctopusRequest;
+use App\Models\Meter;
 use App\Octopus\AccountMeters;
 use App\Octopus\OctopusCredentialsRejected;
 use App\Octopus\OctopusMeter;
+use App\Rules\NightTime;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -69,15 +72,19 @@ class SetupController extends Controller
             return Inertia::render('setup/meters', ['meters' => [], 'selected' => [], 'unavailable' => self::UNREACHABLE]);
         }
 
-        $savedKeys = $user->meters->map(fn ($meter) => (new OctopusMeter(
-            $meter->fuel, $meter->point_number, $meter->serial_number, $meter->is_export,
-        ))->key());
+        $saved = $user->meters->keyBy(fn ($meter) => self::keyOf($meter));
 
         return Inertia::render('setup/meters', [
             'meters' => $meters->map->toArray()->values(),
-            'selected' => $savedKeys->isEmpty()
+            'selected' => $saved->isEmpty()
                 ? $meters->map->key()->values()
-                : $meters->map->key()->intersect($savedKeys)->values(),
+                : $meters->map->key()->intersect($saved->keys())->values(),
+            // Night hours for Economy 7 meters: as saved before, or the default.
+            'nightWindows' => $meters->filter->isTwoRate->mapWithKeys(function (OctopusMeter $meter) use ($saved) {
+                $window = $saved->get($meter->key())?->nightWindow() ?? NightWindow::default();
+
+                return [$meter->key() => ['start' => $window->start(), 'end' => $window->end()]];
+            }),
             'unavailable' => null,
         ]);
     }
@@ -87,6 +94,9 @@ class SetupController extends Controller
         $validated = $request->validate([
             'meters' => ['required', 'array', 'min:1'],
             'meters.*' => ['string', 'distinct'],
+            'night_windows' => ['sometimes', 'array'],
+            'night_windows.*.start' => ['required', 'string', new NightTime],
+            'night_windows.*.end' => ['required', 'string', new NightTime, 'different:night_windows.*.start'],
         ], [
             'meters.required' => 'Choose at least one meter.',
             'meters.min' => 'Choose at least one meter.',
@@ -106,14 +116,26 @@ class SetupController extends Controller
             throw ValidationException::withMessages(['meters' => 'Choose at least one meter.']);
         }
 
-        DB::transaction(function () use ($user, $chosen) {
+        $nightWindows = $validated['night_windows'] ?? [];
+
+        DB::transaction(function () use ($user, $chosen, $nightWindows) {
             $user->meters()->delete();
-            $user->meters()->createMany($chosen->map->attributes());
+            $user->meters()->createMany($chosen->map(fn (OctopusMeter $meter) => [
+                ...$meter->attributes(),
+                // Kept only for Economy 7 meters, where the user has seen them.
+                'night_starts_at' => $meter->isTwoRate ? ($nightWindows[$meter->key()]['start'] ?? null) : null,
+                'night_ends_at' => $meter->isTwoRate ? ($nightWindows[$meter->key()]['end'] ?? null) : null,
+            ]));
         });
 
         Inertia::flash('success', 'Your Octopus account is connected.');
 
         return to_route('settings');
+    }
+
+    private static function keyOf(Meter $meter): string
+    {
+        return (new OctopusMeter($meter->fuel, $meter->point_number, $meter->serial_number, $meter->is_export))->key();
     }
 
     /**
