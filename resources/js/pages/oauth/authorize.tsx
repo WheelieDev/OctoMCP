@@ -31,10 +31,10 @@ export default function Authorize({ client, redirectHost, scopes, authToken, csr
 
             <section className={cardClasses}>
                 <h1 className="text-xl font-semibold">
-                    Allow <span className="text-pink">{client.name}</span> to use EnergyMCP?
+                    Allow <span className="text-pink">{client.name}</span> to use Octo MCP?
                 </h1>
                 <p className="mt-2 text-sm text-lavender">
-                    It will be able to read your Octopus meters, consumption and tariffs through EnergyMCP. It never
+                    It will be able to read your Octopus meters, consumption and tariffs through Octo MCP. It never
                     sees your Octopus API key.
                 </p>
 

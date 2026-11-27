@@ -1,6 +1,6 @@
 <?php
 
-use App\Mcp\Servers\EnergyServer;
+use App\Mcp\Servers\OctoServer;
 use Laravel\Mcp\Facades\Mcp;
 
 // OAuth discovery (/.well-known/...) and dynamic client registration
@@ -8,4 +8,4 @@ use Laravel\Mcp\Facades\Mcp;
 // serves /oauth/authorize and /oauth/token.
 Mcp::oauthRoutes();
 
-Mcp::web('/mcp', EnergyServer::class)->middleware('auth:api');
+Mcp::web('/mcp', OctoServer::class)->middleware('auth:api');

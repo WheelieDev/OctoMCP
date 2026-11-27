@@ -4,7 +4,7 @@
 	}
 }
 
-energymcp.test {
+octomcp.test {
 	tls internal
 
 	handle /vite/* {

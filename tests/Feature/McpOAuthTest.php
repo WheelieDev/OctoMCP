@@ -135,7 +135,7 @@ class McpOAuthTest extends TestCase
         $this->withToken($token->json('access_token'))
             ->postJson('/mcp', $this->initializeRequest(), ['Accept' => 'application/json, text/event-stream'])
             ->assertOk()
-            ->assertJsonPath('result.serverInfo.name', 'EnergyMCP');
+            ->assertJsonPath('result.serverInfo.name', 'Octo MCP');
     }
 
     public function test_the_code_cannot_be_exchanged_without_the_pkce_verifier(): void

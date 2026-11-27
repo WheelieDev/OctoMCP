@@ -3,14 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-readonly DOMAIN=energymcp.test
+readonly DOMAIN=octomcp.test
 readonly DOMAINS=("$DOMAIN")
 readonly LOOPBACK_ADDRESS=127.0.0.3
 readonly PROXY_HTTP_PORT=8180
 readonly PROXY_HTTPS_PORT=8543
-readonly PF_ANCHOR=com.apple/test.energymcp
-readonly PF_RULES=/etc/pf.anchors/test.energymcp
-readonly LAUNCH_DAEMON=/Library/LaunchDaemons/test.energymcp.loopback.plist
+readonly PF_ANCHOR=com.apple/test.octomcp
+readonly PF_RULES=/etc/pf.anchors/test.octomcp
+readonly LAUNCH_DAEMON=/Library/LaunchDaemons/test.octomcp.loopback.plist
 readonly CADDY_ROOT_CERTIFICATE=/data/caddy/pki/authorities/local/root.crt
 
 point_domains_at_loopback_address() {
@@ -36,7 +36,7 @@ apply_redirects_at_every_boot() {
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>test.energymcp.loopback</string>
+    <string>test.octomcp.loopback</string>
     <key>ProgramArguments</key>
     <array>
         <string>/bin/sh</string>

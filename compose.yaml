@@ -1,7 +1,7 @@
-name: energymcp
+name: octomcp
 
 x-app: &app
-  image: energymcp-dev
+  image: octomcp-dev
   working_dir: ${PWD}
   environment:
     GH_TOKEN: ${GH_TOKEN:-}
@@ -42,7 +42,7 @@ services:
     command: .kiri/run npx vite
     environment:
       GH_TOKEN: ${GH_TOKEN:-}
-      VITE_PROXIED_ORIGIN: https://energymcp.test
+      VITE_PROXIED_ORIGIN: https://octomcp.test
     depends_on:
       setup:
         condition: service_completed_successfully
@@ -66,10 +66,10 @@ services:
   database:
     image: mariadb:10.11
     environment:
-      MARIADB_DATABASE: energymcp
-      MARIADB_USER: energymcp
-      MARIADB_PASSWORD: energymcp
-      MARIADB_ROOT_PASSWORD: energymcp
+      MARIADB_DATABASE: octomcp
+      MARIADB_USER: octomcp
+      MARIADB_PASSWORD: octomcp
+      MARIADB_ROOT_PASSWORD: octomcp
     ports:
       - "3308:3306"
     volumes:

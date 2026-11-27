@@ -11,7 +11,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
             <div className="mx-auto max-w-2xl">
                 <header className="mb-8 flex items-center justify-between">
                     <p className="text-2xl font-semibold tracking-tight">
-                        Energy<span className="text-pink">MCP</span>
+                        Octo <span className="text-pink">MCP</span>
                     </p>
                     <div className="flex items-center gap-4 text-sm text-lavender">
                         <span>{auth.user?.email}</span>

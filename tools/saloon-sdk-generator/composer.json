@@ -1,5 +1,5 @@
 {
-    "name": "energymcp/saloon-sdk-generator",
+    "name": "octomcp/saloon-sdk-generator",
     "description": "Isolated install of the Saloon SDK generator, which needs Guzzle 7 while the app is on Guzzle 8.",
     "require": {
         "crescat-io/saloon-sdk-generator": "^1.6"

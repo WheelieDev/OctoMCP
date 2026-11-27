@@ -10,7 +10,7 @@ export default function Login() {
             <main className="flex min-h-screen items-center justify-center bg-night bg-[radial-gradient(ellipse_at_top,_var(--color-deep),_var(--color-night)_70%)] px-4 text-white">
                 <div className="w-full max-w-sm">
                     <p className="mb-8 text-center text-2xl font-semibold tracking-tight">
-                        Energy<span className="text-pink">MCP</span>
+                        Octo <span className="text-pink">MCP</span>
                     </p>
 
                     <div className="rounded-2xl border border-line bg-panel/80 p-8 shadow-2xl shadow-black/40">
