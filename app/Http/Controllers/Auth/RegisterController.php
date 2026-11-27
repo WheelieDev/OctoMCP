@@ -9,7 +9,6 @@ use App\Notifications\NewUserSignedUp;
 use App\Notifications\WelcomeNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Notification;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,8 +29,10 @@ class RegisterController extends Controller
         defer(function () use ($user) {
             $user->notify(new WelcomeNotification);
 
-            if (filled($alertEmail = config('app.signup_alert_email'))) {
-                Notification::route('mail', $alertEmail)->notify(new NewUserSignedUp($user));
+            $owner = User::owner();
+
+            if ($owner !== null && $owner->isNot($user)) {
+                $owner->notify(new NewUserSignedUp($user));
             }
         });
 

@@ -6,7 +6,6 @@ use App\Models\User;
 use App\Notifications\NewUserSignedUp;
 use App\Notifications\WelcomeNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -57,11 +56,12 @@ class RegisterTest extends TestCase
         });
     }
 
-    public function test_the_signup_alert_address_is_told_about_new_users(): void
+    public function test_the_first_user_is_told_about_new_sign_ups(): void
     {
         Notification::fake();
         $this->withoutDefer();
-        config(['app.signup_alert_email' => 'owner@example.com']);
+        $owner = User::factory()->create();
+        User::factory()->create();
 
         $this->post(route('register.store'), [
             'name' => 'Ada',
@@ -71,19 +71,18 @@ class RegisterTest extends TestCase
         ]);
 
         Notification::assertSentTo(
-            new AnonymousNotifiable,
+            $owner,
             NewUserSignedUp::class,
-            fn (NewUserSignedUp $notification, array $channels, AnonymousNotifiable $notifiable) => $notifiable->routes['mail'] === 'owner@example.com'
-                && $notification->user->email === 'ada@example.com'
-                && str_contains($notification->toMail($notifiable)->subject, 'Ada'),
+            fn (NewUserSignedUp $notification) => $notification->user->email === 'ada@example.com'
+                && str_contains($notification->toMail($owner)->subject, 'Ada'),
         );
+        Notification::assertSentTimes(NewUserSignedUp::class, 1);
     }
 
-    public function test_no_signup_alert_is_sent_without_an_address(): void
+    public function test_the_very_first_user_is_not_told_about_their_own_sign_up(): void
     {
         Notification::fake();
         $this->withoutDefer();
-        config(['app.signup_alert_email' => null]);
 
         $this->post(route('register.store'), [
             'name' => 'Ada',
@@ -92,7 +91,7 @@ class RegisterTest extends TestCase
             'password_confirmation' => 'a-long-password',
         ]);
 
-        Notification::assertNotSentTo(new AnonymousNotifiable, NewUserSignedUp::class);
+        Notification::assertNotSentTo(User::firstWhere('email', 'ada@example.com'), NewUserSignedUp::class);
         Notification::assertSentTimes(WelcomeNotification::class, 1);
     }
 

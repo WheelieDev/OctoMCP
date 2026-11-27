@@ -16,12 +16,6 @@ return [
     'name' => env('APP_NAME', 'Laravel'),
 
     /*
-    | Who is emailed when someone signs up. Leave unset to email no one.
-    */
-
-    'signup_alert_email' => env('SIGNUP_ALERT_EMAIL'),
-
-    /*
     |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------

@@ -35,6 +35,14 @@ class User extends Authenticatable implements OAuthenticatable
         ];
     }
 
+    /**
+     * Whoever runs OctoMCP: the oldest account, which is told about sign-ups.
+     */
+    public static function owner(): ?self
+    {
+        return self::query()->oldest('id')->first();
+    }
+
     public function hasConnectedOctopus(): bool
     {
         return filled($this->octopus_api_key) && filled($this->octopus_account_number);
