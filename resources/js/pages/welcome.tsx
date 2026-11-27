@@ -8,21 +8,17 @@ export default function Welcome() {
     return (
         <>
             <Head title="Welcome" />
-            <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
-                <h1 className="text-2xl font-semibold">EnergyMCP</h1>
+            <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-night bg-[radial-gradient(ellipse_at_top,_var(--color-deep),_var(--color-night)_70%)] text-white">
+                <h1 className="text-2xl font-semibold tracking-tight">
+                    Energy<span className="text-pink">MCP</span>
+                </h1>
 
-                {auth.user ? (
-                    <div className="flex items-center gap-4 text-sm">
-                        <span>Signed in as {auth.user.name}</span>
-                        <Link href="/logout" method="post" as="button" className="underline">
-                            Log out
-                        </Link>
-                    </div>
-                ) : (
-                    <Link href="/login" className="text-sm underline">
-                        Log in
+                <div className="flex items-center gap-4 text-sm text-lavender">
+                    <span>Signed in as {auth.user?.name}</span>
+                    <Link href="/logout" method="post" as="button" className="text-pink underline hover:text-pink-light">
+                        Log out
                     </Link>
-                )}
+                </div>
             </main>
         </>
     );
