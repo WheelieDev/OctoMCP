@@ -25,7 +25,7 @@ class LoginTest extends TestCase
         $this->post(route('login.store'), [
             'email' => $user->email,
             'password' => 'password',
-        ])->assertRedirect(route('home'));
+        ])->assertRedirect(route('settings'));
 
         $this->assertAuthenticatedAs($user);
     }
@@ -61,7 +61,7 @@ class LoginTest extends TestCase
         $user = User::factory()->create();
 
         $this->actingAs($user)
-            ->get(route('home'))
+            ->get(route('settings'))
             ->assertInertia(fn (Assert $page) => $page->where('auth.user.email', $user->email));
     }
 
@@ -69,7 +69,7 @@ class LoginTest extends TestCase
     {
         $this->actingAs(User::factory()->create())
             ->post(route('logout'))
-            ->assertRedirect(route('home'));
+            ->assertRedirect(route('login'));
 
         $this->assertGuest();
     }
