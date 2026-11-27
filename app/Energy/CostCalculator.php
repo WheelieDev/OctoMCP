@@ -61,7 +61,7 @@ class CostCalculator
             ];
 
             foreach ($readings->filter(fn (Reading $reading) => $agreement->covers($reading->start)) as $reading) {
-                $day = $reading->start->setTimezone(Period::TIMEZONE)->toDateString();
+                $day = Period::ukDate($reading->start);
                 $kwh = $reading->value * $kwhPerUnit;
                 $rate = $rates->valueAt($reading->start);
 
@@ -181,7 +181,7 @@ class CostCalculator
             $notes[] = 'Octopus has no readings for this meter in that period. It only has them for smart meters, usually up to the end of yesterday.';
         }
 
-        $daysWithReadings = $readings->map(fn (Reading $reading) => $reading->start->setTimezone(Period::TIMEZONE)->toDateString())->unique();
+        $daysWithReadings = $readings->map(fn (Reading $reading) => Period::ukDate($reading->start))->unique();
         $daysWithout = array_values(array_diff(array_keys($days), $daysWithReadings->all()));
 
         if ($readings->isNotEmpty() && $daysWithout !== []) {

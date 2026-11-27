@@ -29,9 +29,7 @@ class GetMyMeters extends OctopusTool
                 $agreement = $account->agreementAt($meter, $now);
 
                 return [
-                    'meter_id' => $meter->id,
-                    'fuel' => $meter->fuel->value,
-                    'direction' => $meter->is_export ? 'export' : 'import',
+                    ...self::meterFields($meter),
                     'meter_point_number' => $meter->point_number,
                     'serial_number' => $meter->serial_number,
                     'current_tariff' => $agreement === null ? null : [

@@ -12,3 +12,9 @@ export const primaryButtonClasses =
 
 export const secondaryButtonClasses =
     'rounded-lg border border-line px-4 py-2.5 text-sm font-medium text-lavender transition hover:border-pink hover:text-pink';
+
+export const pageClasses =
+    'min-h-screen bg-night bg-[radial-gradient(ellipse_at_top,_var(--color-deep),_var(--color-night)_70%)] px-4 py-10 text-white';
+
+export const submitButtonClasses =
+    'w-full rounded-lg bg-pink px-4 py-2.5 text-sm font-semibold text-night transition hover:bg-pink-light focus:ring-2 focus:ring-pink/40 focus:ring-offset-2 focus:ring-offset-panel focus:outline-none disabled:opacity-50';

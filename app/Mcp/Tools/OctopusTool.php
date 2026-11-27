@@ -4,6 +4,7 @@ namespace App\Mcp\Tools;
 
 use App\Energy\EnergyAccount;
 use App\Energy\EnergyException;
+use App\Models\Meter;
 use App\Octopus\GraphQL\GraphQLError;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -51,5 +52,51 @@ abstract class OctopusTool extends Tool
         $value = $request->get($key);
 
         return $value === null || $value === '' ? null : (int) $value;
+    }
+
+    /**
+     * @throws EnergyException when the value is outside the range
+     */
+    protected static function intBetween(Request $request, string $key, int $min, int $max, int $default): int
+    {
+        $value = self::optionalInt($request, $key) ?? $default;
+
+        if ($value < $min || $value > $max) {
+            throw new EnergyException("\"{$key}\" must be from {$min} to {$max}.");
+        }
+
+        return $value;
+    }
+
+    /**
+     * @param  list<string>  $allowed
+     *
+     * @throws EnergyException when the value is not one of those allowed
+     */
+    protected static function choice(Request $request, string $key, array $allowed, string $default): string
+    {
+        $value = $request->get($key) ?? $default;
+
+        if (! in_array($value, $allowed, true)) {
+            $last = array_pop($allowed);
+
+            throw new EnergyException("\"{$key}\" must be ".($allowed === [] ? $last : implode(', ', $allowed)." or {$last}").'.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * The fields that say which meter a response is about.
+     *
+     * @return array{meter_id: int, fuel: string, direction: string}
+     */
+    protected static function meterFields(Meter $meter): array
+    {
+        return [
+            'meter_id' => $meter->id,
+            'fuel' => $meter->fuel->value,
+            'direction' => $meter->is_export ? 'export' : 'import',
+        ];
     }
 }

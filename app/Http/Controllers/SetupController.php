@@ -69,9 +69,7 @@ class SetupController extends Controller
             return Inertia::render('setup/meters', ['meters' => [], 'selected' => [], 'unavailable' => self::UNREACHABLE]);
         }
 
-        $savedKeys = $user->meters->map(fn ($meter) => (new OctopusMeter(
-            $meter->fuel, $meter->point_number, $meter->serial_number, $meter->is_export,
-        ))->key());
+        $savedKeys = $user->meters->map->key();
 
         return Inertia::render('setup/meters', [
             'meters' => $meters->map->toArray()->values(),

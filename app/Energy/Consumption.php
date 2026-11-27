@@ -2,7 +2,6 @@
 
 namespace App\Energy;
 
-use App\Enums\Fuel;
 use App\Models\Meter;
 use App\Octopus\OctopusConnector;
 use Carbon\CarbonImmutable;
@@ -29,9 +28,7 @@ class Consumption
         $page = 1;
 
         do {
-            $response = $meter->fuel === Fuel::Electricity
-                ? $octopus->electricityMeterPoints()->electricityConsumption($meter->point_number, $meter->serial_number, $groupBy, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc())
-                : $octopus->gasMeterPoints()->gasConsumption($meter->point_number, $meter->serial_number, $groupBy, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc());
+            $response = $octopus->consumption($meter->fuel, $meter->point_number, $meter->serial_number, $groupBy, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc());
 
             foreach ($response->json('results', []) as $result) {
                 $readings[] = new Reading(

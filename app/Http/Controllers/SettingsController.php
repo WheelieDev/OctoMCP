@@ -16,7 +16,7 @@ class SettingsController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->hasConnectedOctopus() || $user->meters()->doesntExist()) {
+        if (! $user->hasFinishedSetup()) {
             return to_route($user->hasConnectedOctopus() ? 'setup.meters' : 'setup.connect');
         }
 

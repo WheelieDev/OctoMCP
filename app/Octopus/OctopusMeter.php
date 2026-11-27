@@ -36,7 +36,15 @@ final readonly class OctopusMeter
      */
     public function key(): string
     {
-        return "{$this->fuel->value}:{$this->pointNumber}:{$this->serialNumber}";
+        return self::keyFor($this->fuel, $this->pointNumber, $this->serialNumber);
+    }
+
+    /**
+     * The key for a meter, wherever its details come from.
+     */
+    public static function keyFor(Fuel $fuel, string $pointNumber, string $serialNumber): string
+    {
+        return "{$fuel->value}:{$pointNumber}:{$serialNumber}";
     }
 
     /**

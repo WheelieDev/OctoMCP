@@ -4,7 +4,6 @@ namespace App\Mcp\Tools;
 
 use App\Energy\Consumption;
 use App\Energy\EnergyAccount;
-use App\Energy\EnergyException;
 use App\Energy\Period;
 use App\Energy\Reading;
 use App\Enums\Fuel;
@@ -30,11 +29,7 @@ class GetConsumption extends OctopusTool
 
     protected function respond(Request $request, EnergyAccount $account): Response|ResponseFactory
     {
-        $groupBy = $request->get('group_by') ?? 'day';
-
-        if (! array_key_exists($groupBy, self::MAX_DAYS)) {
-            throw new EnergyException('"group_by" must be one of half_hour, hour, day, week or month.');
-        }
+        $groupBy = self::choice($request, 'group_by', array_keys(self::MAX_DAYS), default: 'day');
 
         $meter = $account->meter(self::optionalInt($request, 'meter_id'));
         $period = Period::ofDays($request->get('from'), $request->get('to'), defaultDays: $groupBy === 'half_hour' ? 1 : 7, maxDays: self::MAX_DAYS[$groupBy]);
@@ -42,16 +37,14 @@ class GetConsumption extends OctopusTool
         $readings = $this->consumption->readings($account->octopus(), $meter, $period, $groupBy === 'half_hour' ? null : $groupBy);
 
         return Response::structured([
-            'meter_id' => $meter->id,
-            'fuel' => $meter->fuel->value,
-            'direction' => $meter->is_export ? 'export' : 'import',
+            ...self::meterFields($meter),
             'unit' => $meter->fuel === Fuel::Electricity ? 'kWh' : 'm³ for SMETS2 gas meters, kWh for SMETS1',
             'group_by' => $groupBy,
             ...$period->toArray(),
             'total' => round($readings->sum(fn (Reading $reading) => $reading->value), 3),
             'readings' => $readings->map(fn (Reading $reading) => [
-                'start' => $reading->start->setTimezone(Period::TIMEZONE)->toIso8601String(),
-                'end' => $reading->end->setTimezone(Period::TIMEZONE)->toIso8601String(),
+                'start' => Period::ukTime($reading->start),
+                'end' => Period::ukTime($reading->end),
                 'value' => round($reading->value, 3),
             ])->all(),
         ]);

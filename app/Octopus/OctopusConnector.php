@@ -2,6 +2,7 @@
 
 namespace App\Octopus;
 
+use App\Enums\Fuel;
 use App\Octopus\Generated\Resource\Accounts;
 use App\Octopus\Generated\Resource\ElectricityMeterPoints;
 use App\Octopus\Generated\Resource\GasMeterPoints;
@@ -58,6 +59,36 @@ class OctopusConnector extends Connector
     public function retrieveAccount(string $accountNumber): Response
     {
         return $this->send(new RetrieveAccount($accountNumber));
+    }
+
+    /**
+     * A meter's readings, from the electricity or gas endpoint by its fuel.
+     */
+    public function consumption(Fuel $fuel, string $pointNumber, string $serialNumber, ?string $groupBy = null, ?int $page = null, ?int $pageSize = null, ?string $periodFrom = null, ?string $periodTo = null): Response
+    {
+        return $fuel === Fuel::Electricity
+            ? $this->electricityMeterPoints()->electricityConsumption($pointNumber, $serialNumber, $groupBy, $page, $pageSize, $periodFrom, $periodTo)
+            : $this->gasMeterPoints()->gasConsumption($pointNumber, $serialNumber, $groupBy, $page, $pageSize, $periodFrom, $periodTo);
+    }
+
+    /**
+     * A one-rate tariff's unit rates, from the electricity or gas endpoint by its fuel.
+     */
+    public function standardUnitRates(TariffCode $tariff, ?int $page = null, ?int $pageSize = null, ?string $periodFrom = null, ?string $periodTo = null): Response
+    {
+        return $tariff->fuel === Fuel::Electricity
+            ? $this->products()->electricityTariffStandardUnitRates($tariff->productCode, $tariff->code, $page, $pageSize, $periodFrom, $periodTo)
+            : $this->products()->gasTariffStandardUnitRates($tariff->productCode, $tariff->code, $page, $pageSize, $periodFrom, $periodTo);
+    }
+
+    /**
+     * A tariff's standing charges, from the electricity or gas endpoint by its fuel.
+     */
+    public function standingCharges(TariffCode $tariff, ?int $page = null, ?int $pageSize = null, ?string $periodFrom = null, ?string $periodTo = null): Response
+    {
+        return $tariff->fuel === Fuel::Electricity
+            ? $this->products()->electricityTariffStandingCharges($tariff->productCode, $tariff->code, $page, $pageSize, $periodFrom, $periodTo)
+            : $this->products()->gasTariffStandingCharges($tariff->productCode, $tariff->code, $page, $pageSize, $periodFrom, $periodTo);
     }
 
     public function accounts(): Accounts

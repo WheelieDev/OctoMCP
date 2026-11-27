@@ -37,21 +37,13 @@ class GetLiveUsage extends OctopusTool
         $meter = $account->meter(self::optionalInt($request, 'meter_id'));
         $minutes = self::optionalInt($request, 'minutes');
 
-        $summary = [
-            'meter_id' => $meter->id,
-            'fuel' => $meter->fuel->value,
-            'direction' => $meter->is_export ? 'export' : 'import',
-        ];
+        $summary = self::meterFields($meter);
 
         if ($minutes === null) {
             return Response::structured([...$summary, 'latest' => $this->latest($this->liveUsage->latest($account, $meter), $meter->fuel)]);
         }
 
-        $grouping = $request->get('grouping') ?? $this->defaultGrouping($minutes);
-
-        if (! array_key_exists($grouping, self::MAX_MINUTES)) {
-            throw new EnergyException('"grouping" must be one of '.implode(', ', array_keys(self::MAX_MINUTES)).'.');
-        }
+        $grouping = self::choice($request, 'grouping', array_keys(self::MAX_MINUTES), default: $this->defaultGrouping($minutes));
 
         if ($minutes < 1 || $minutes > self::MAX_MINUTES[$grouping]) {
             throw new EnergyException("With grouping {$grouping}, \"minutes\" must be from 1 to ".self::MAX_MINUTES[$grouping].'.');
@@ -64,12 +56,12 @@ class GetLiveUsage extends OctopusTool
         return Response::structured([
             ...$summary,
             'grouping' => $grouping,
-            'from' => $start->setTimezone(Period::TIMEZONE)->toIso8601String(),
-            'to' => $end->setTimezone(Period::TIMEZONE)->toIso8601String(),
+            'from' => Period::ukTime($start),
+            'to' => Period::ukTime($end),
             'total_kwh' => round($readings->sum(fn (TelemetryReading $reading) => $reading->consumptionKwh ?? 0), 3),
             'total_cost_pence' => round($readings->sum(fn (TelemetryReading $reading) => $reading->costPence ?? 0), 2),
             'readings' => $readings->map(fn (TelemetryReading $reading) => [
-                'read_at' => $reading->readAt->setTimezone(Period::TIMEZONE)->toIso8601String(),
+                'read_at' => Period::ukTime($reading->readAt),
                 'kwh' => self::rounded($reading->consumptionKwh, 4),
                 'cost_pence' => self::rounded($reading->costPence, 3),
                 'demand_watts' => self::rounded($reading->demandWatts, 0),
@@ -85,7 +77,7 @@ class GetLiveUsage extends OctopusTool
         $secondsAgo = max(0, (int) $reading->readAt->diffInSeconds(CarbonImmutable::now(), absolute: true));
 
         return [
-            'read_at' => $reading->readAt->setTimezone(Period::TIMEZONE)->toIso8601String(),
+            'read_at' => Period::ukTime($reading->readAt),
             'seconds_ago' => $secondsAgo,
             'is_stale' => $secondsAgo > ($fuel === Fuel::Electricity ? self::STALE_ELECTRICITY_SECONDS : self::STALE_GAS_SECONDS),
             'demand_watts' => self::rounded($reading->demandWatts, 0),

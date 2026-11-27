@@ -2,7 +2,6 @@
 
 namespace App\Octopus;
 
-use App\Enums\Fuel;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Saloon\Exceptions\Request\FatalRequestException;
@@ -77,9 +76,7 @@ class AccountMeters
     private function readingsFor(OctopusConnector $octopus, OctopusMeter $meter): array
     {
         try {
-            $response = $meter->fuel === Fuel::Electricity
-                ? $octopus->electricityMeterPoints()->electricityConsumption($meter->pointNumber, $meter->serialNumber, pageSize: 1)
-                : $octopus->gasMeterPoints()->gasConsumption($meter->pointNumber, $meter->serialNumber, pageSize: 1);
+            $response = $octopus->consumption($meter->fuel, $meter->pointNumber, $meter->serialNumber, pageSize: 1);
         } catch (Throwable) {
             return [null, null];
         }

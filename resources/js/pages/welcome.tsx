@@ -1,7 +1,8 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import Logo from '@/components/logo';
 import SiteFooter from '@/components/site-footer';
-import { primaryButtonClasses, secondaryButtonClasses } from '@/components/ui';
+import { pageClasses, primaryButtonClasses, secondaryButtonClasses } from '@/components/ui';
 import type { SharedProps } from '@/types';
 
 const features = [
@@ -16,12 +17,10 @@ export default function Welcome() {
     return (
         <>
             <Head title="Ask Claude or ChatGPT about your Octopus Energy account" />
-            <main className="min-h-screen bg-night bg-[radial-gradient(ellipse_at_top,_var(--color-deep),_var(--color-night)_70%)] px-4 py-10 text-white">
+            <main className={pageClasses}>
                 <div className="mx-auto max-w-3xl">
                     <header className="flex items-center justify-between">
-                        <p className="text-2xl font-semibold tracking-tight">
-                            Octo<span className="text-pink">MCP</span>
-                        </p>
+                        <Logo />
                         {auth.user ? (
                             <Link href="/settings" className={secondaryButtonClasses}>
                                 Settings

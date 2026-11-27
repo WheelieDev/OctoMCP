@@ -41,6 +41,14 @@ class User extends Authenticatable implements OAuthenticatable
     }
 
     /**
+     * Connected to Octopus and chosen at least one meter, so the MCP tools work.
+     */
+    public function hasFinishedSetup(): bool
+    {
+        return $this->hasConnectedOctopus() && $this->meters()->exists();
+    }
+
+    /**
      * @return HasMany<Meter, $this>
      */
     public function meters(): HasMany

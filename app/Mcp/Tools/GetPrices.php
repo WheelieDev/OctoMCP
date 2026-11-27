@@ -63,7 +63,7 @@ class GetPrices extends OctopusTool
             'standing_charge_pence_per_day' => ($charge = $standing->valueAt(CarbonImmutable::now())) === null ? null : round($charge, 2),
             'lowest_pence_per_kwh' => $slots === [] ? null : round(min(array_column($slots, 'value')), 2),
             'highest_pence_per_kwh' => $slots === [] ? null : round(max(array_column($slots, 'value')), 2),
-            'prices_published_until' => $slots === [] ? null : end($slots)['to']->setTimezone(Period::TIMEZONE)->toIso8601String(),
+            'prices_published_until' => $slots === [] ? null : Period::ukTime(end($slots)['to']),
             'cheapest_block' => $blockHours === null ? null : $this->cheapestBlock($slots, (float) $blockHours, $meter->is_export),
             'prices' => $this->pricePeriods($slots),
         ]);
@@ -112,8 +112,8 @@ class GetPrices extends OctopusTool
         }
 
         return array_map(fn (array $period) => [
-            'from' => $period['from']->setTimezone(Period::TIMEZONE)->toIso8601String(),
-            'to' => $period['to']->setTimezone(Period::TIMEZONE)->toIso8601String(),
+            'from' => Period::ukTime($period['from']),
+            'to' => Period::ukTime($period['to']),
             'pence_per_kwh' => round($period['value'], 2),
         ], $periods);
     }
@@ -157,8 +157,8 @@ class GetPrices extends OctopusTool
         return [
             'hours' => $hours,
             'found' => true,
-            'from' => $best['from']->setTimezone(Period::TIMEZONE)->toIso8601String(),
-            'to' => $best['to']->setTimezone(Period::TIMEZONE)->toIso8601String(),
+            'from' => Period::ukTime($best['from']),
+            'to' => Period::ukTime($best['to']),
             'average_pence_per_kwh' => round($best['average'], 2),
         ];
     }

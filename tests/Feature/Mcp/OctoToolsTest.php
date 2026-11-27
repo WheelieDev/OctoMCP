@@ -104,6 +104,20 @@ class OctoToolsTest extends TestCase
         Saloon::assertNothingSent();
     }
 
+    public function test_tools_name_the_allowed_choices_when_given_another(): void
+    {
+        $this->fakeOctopus();
+        $user = $this->connectedUserWithMeter();
+
+        OctoServer::actingAs($user)->tool(GetConsumption::class, ['group_by' => 'year'])
+            ->assertHasErrors(['"group_by" must be half_hour, hour, day, week or month.']);
+
+        OctoServer::actingAs($user)->tool(GetCost::class, ['gas_unit' => 'litres'])
+            ->assertHasErrors(['"gas_unit" must be m3 or kwh.']);
+
+        Saloon::assertNothingSent();
+    }
+
     public function test_get_cost_prices_each_half_hour_on_the_tariff_in_force_then(): void
     {
         $this->switchedTariffMidDay();

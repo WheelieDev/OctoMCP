@@ -1,7 +1,9 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import Logo from '@/components/logo';
 import SiteFooter from '@/components/site-footer';
+import { pageClasses } from '@/components/ui';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
     return (
@@ -16,11 +18,9 @@ export default function Privacy() {
     return (
         <>
             <Head title="Privacy" />
-            <main className="min-h-screen bg-night bg-[radial-gradient(ellipse_at_top,_var(--color-deep),_var(--color-night)_70%)] px-4 py-10 text-white">
+            <main className={pageClasses}>
                 <div className="mx-auto max-w-2xl">
-                    <Link href="/" className="text-2xl font-semibold tracking-tight">
-                        Octo<span className="text-pink">MCP</span>
-                    </Link>
+                    <Logo />
 
                     <h1 className="mt-10 text-3xl font-semibold tracking-tight">Privacy</h1>
                     <p className="mt-3 text-lavender">

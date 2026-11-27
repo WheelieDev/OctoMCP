@@ -87,13 +87,45 @@ final readonly class Period
     }
 
     /**
+     * The first UK day, as YYYY-MM-DD.
+     */
+    public function firstDay(): string
+    {
+        return self::ukDate($this->from);
+    }
+
+    /**
+     * The last UK day, inclusive, as YYYY-MM-DD.
+     */
+    public function lastDay(): string
+    {
+        return self::ukDate($this->to->subSecond());
+    }
+
+    /**
+     * A moment as ISO 8601 in UK time, how the MCP tools show times.
+     */
+    public static function ukTime(CarbonImmutable $moment): string
+    {
+        return $moment->setTimezone(self::TIMEZONE)->toIso8601String();
+    }
+
+    /**
+     * The UK day a moment falls on, as YYYY-MM-DD.
+     */
+    public static function ukDate(CarbonImmutable $moment): string
+    {
+        return $moment->setTimezone(self::TIMEZONE)->toDateString();
+    }
+
+    /**
      * @return array{from: string, to: string}
      */
     public function toArray(): array
     {
         return [
-            'from' => $this->from->setTimezone(self::TIMEZONE)->toIso8601String(),
-            'to' => $this->to->setTimezone(self::TIMEZONE)->toIso8601String(),
+            'from' => self::ukTime($this->from),
+            'to' => self::ukTime($this->to),
         ];
     }
 }

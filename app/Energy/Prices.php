@@ -30,9 +30,7 @@ class Prices
             throw new EnergyException("{$tariff->code} has separate day and night rates (such as Economy 7), which OctoMCP cannot price yet.");
         }
 
-        return $this->schedule('unit-rates', $tariff, $period, fn (OctopusConnector $octopus, int $page) => $tariff->fuel === Fuel::Electricity
-            ? $octopus->products()->electricityTariffStandardUnitRates($tariff->productCode, $tariff->code, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc())
-            : $octopus->products()->gasTariffStandardUnitRates($tariff->productCode, $tariff->code, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc()));
+        return $this->schedule('unit-rates', $tariff, $period, fn (OctopusConnector $octopus, int $page) => $octopus->standardUnitRates($tariff, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc()));
     }
 
     /**
@@ -61,9 +59,7 @@ class Prices
      */
     public function standingCharges(TariffCode $tariff, Period $period): RateSchedule
     {
-        return $this->schedule('standing-charges', $tariff, $period, fn (OctopusConnector $octopus, int $page) => $tariff->fuel === Fuel::Electricity
-            ? $octopus->products()->electricityTariffStandingCharges($tariff->productCode, $tariff->code, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc())
-            : $octopus->products()->gasTariffStandingCharges($tariff->productCode, $tariff->code, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc()));
+        return $this->schedule('standing-charges', $tariff, $period, fn (OctopusConnector $octopus, int $page) => $octopus->standingCharges($tariff, $page, self::PAGE_SIZE, $period->fromUtc(), $period->toUtc()));
     }
 
     /**

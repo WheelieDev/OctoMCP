@@ -4,7 +4,6 @@ namespace App\Mcp\Tools;
 
 use App\Energy\CostCalculator;
 use App\Energy\EnergyAccount;
-use App\Energy\EnergyException;
 use App\Energy\Period;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -25,11 +24,7 @@ class GetCost extends OctopusTool
 
     protected function respond(Request $request, EnergyAccount $account): Response|ResponseFactory
     {
-        $gasUnit = $request->get('gas_unit') ?? 'm3';
-
-        if (! in_array($gasUnit, ['m3', 'kwh'], true)) {
-            throw new EnergyException('"gas_unit" must be m3 or kwh.');
-        }
+        $gasUnit = self::choice($request, 'gas_unit', ['m3', 'kwh'], default: 'm3');
 
         $meter = $account->meter(self::optionalInt($request, 'meter_id'));
         $period = Period::ofDays($request->get('from'), $request->get('to'), defaultDays: 7, maxDays: 93);

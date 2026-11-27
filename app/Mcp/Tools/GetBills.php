@@ -4,7 +4,6 @@ namespace App\Mcp\Tools;
 
 use App\Energy\Billing;
 use App\Energy\EnergyAccount;
-use App\Energy\EnergyException;
 use App\Energy\Period;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -30,17 +29,13 @@ class GetBills extends OctopusTool
 
     protected function respond(Request $request, EnergyAccount $account): Response|ResponseFactory
     {
-        $limit = self::optionalInt($request, 'limit') ?? self::DEFAULT_LIMIT;
-
-        if ($limit < 1 || $limit > self::MAX_LIMIT) {
-            throw new EnergyException('"limit" must be from 1 to '.self::MAX_LIMIT.'.');
-        }
+        $limit = self::intBetween($request, 'limit', 1, self::MAX_LIMIT, default: self::DEFAULT_LIMIT);
 
         $period = Period::ofDays($request->get('from'), $request->get('to') ?? CarbonImmutable::today(Period::TIMEZONE)->toDateString(), defaultDays: 366, maxDays: self::MAX_DAYS);
 
         return Response::structured([
-            'issued_from' => $period->from->toDateString(),
-            'issued_to' => $period->to->subDay()->toDateString(),
+            'issued_from' => $period->firstDay(),
+            'issued_to' => $period->lastDay(),
             ...$this->billing->bills($account, $period, $limit),
         ]);
     }

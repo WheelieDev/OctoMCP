@@ -11,6 +11,7 @@ use App\Octopus\GraphQL\RetrieveApplicableRates;
 use App\Octopus\GraphQL\RetrieveSmartDevices;
 use App\Octopus\OctopusConnector;
 use App\Octopus\OctopusGraphQLConnector;
+use App\Octopus\OctopusMeter;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -45,7 +46,7 @@ class EnergyAccount
      */
     public static function for(?User $user): self
     {
-        if ($user === null || ! $user->hasConnectedOctopus() || $user->meters()->doesntExist()) {
+        if ($user === null || ! $user->hasFinishedSetup()) {
             throw new EnergyException('Your Octopus account is not connected to OctoMCP yet. Connect it at '.route('setup.connect').' and try again.');
         }
 
@@ -154,11 +155,11 @@ class EnergyAccount
             Cache::put($key, $devices, $devices === [] ? self::NO_SMART_DEVICES_CACHE_SECONDS : self::SMART_DEVICES_CACHE_SECONDS);
         }
 
-        return $devices["{$meter->fuel->value}:{$meter->point_number}:{$meter->serial_number}"] ?? null;
+        return $devices[$meter->key()] ?? null;
     }
 
     /**
-     * @return array<string, string> "fuel:point number:serial number" => device ID
+     * @return array<string, string> meter key (see OctopusMeter::keyFor) => device ID
      */
     private function smartDevicesFromOctopus(): array
     {
@@ -170,7 +171,7 @@ class EnergyAccount
                 $deviceId = $meter['smartImportElectricityMeter']['deviceId'] ?? $meter['smartExportElectricityMeter']['deviceId'] ?? null;
 
                 if (filled($deviceId)) {
-                    $devices[Fuel::Electricity->value.":{$agreement['meterPoint']['mpan']}:{$meter['serialNumber']}"] = $deviceId;
+                    $devices[OctopusMeter::keyFor(Fuel::Electricity, (string) $agreement['meterPoint']['mpan'], (string) $meter['serialNumber'])] = $deviceId;
                 }
             }
         }
@@ -180,7 +181,7 @@ class EnergyAccount
                 $deviceId = $meter['smartGasMeter']['deviceId'] ?? null;
 
                 if (filled($deviceId)) {
-                    $devices[Fuel::Gas->value.":{$agreement['meterPoint']['mprn']}:{$meter['serialNumber']}"] = $deviceId;
+                    $devices[OctopusMeter::keyFor(Fuel::Gas, (string) $agreement['meterPoint']['mprn'], (string) $meter['serialNumber'])] = $deviceId;
                 }
             }
         }

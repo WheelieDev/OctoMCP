@@ -78,6 +78,17 @@ class EnergyBuildingBlocksTest extends TestCase
         $this->assertCount(1, $period->days());
     }
 
+    public function test_periods_name_their_first_and_last_uk_days_across_a_clock_change(): void
+    {
+        $period = Period::ofDays('2026-10-24', '2026-10-26', defaultDays: 1, maxDays: 7);
+
+        $this->assertSame('2026-10-24', $period->firstDay());
+        $this->assertSame('2026-10-26', $period->lastDay());
+        $this->assertSame('2026-10-26', Period::ukDate(CarbonImmutable::parse('2026-10-26T23:30:00Z')));
+        $this->assertSame('2026-07-02', Period::ukDate(CarbonImmutable::parse('2026-07-01T23:30:00Z')));
+        $this->assertSame('2026-07-02T00:30:00+01:00', Period::ukTime(CarbonImmutable::parse('2026-07-01T23:30:00Z')));
+    }
+
     public function test_periods_reject_bad_input(): void
     {
         foreach ([['2026-11-10', '2026-11-01'], ['yesterday', null], ['2026-01-01', '2026-12-31']] as [$from, $to]) {
