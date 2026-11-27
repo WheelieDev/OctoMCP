@@ -40,7 +40,7 @@ class TariffComparison
         }
 
         $current = $account->currentAgreement($meter)->tariff;
-        $nightWindow = $meter->nightWindow();
+        $nightWindow = $account->nightWindow($meter);
         $alternatives = [];
 
         foreach ($this->tariffsInRegion($current->region) as $product) {
@@ -86,7 +86,10 @@ class TariffComparison
             'notes' => [
                 'Each alternative prices your real half-hourly usage at that tariff\'s published rates. "difference_pounds" is against what you actually paid: negative means it would have been cheaper.',
                 'Where a tariff did not exist for the whole period (such as a newly launched fixed tariff), its current prices were applied and "estimated_from_current_prices" is true.',
-                'Economy 7 versions use night hours of '.$nightWindow->start().' to '.$nightWindow->end().' GMT'.($nightWindow->isDefault ? ' (assumed: the user has not set theirs)' : '').'; they need a meter set up for Economy 7, which smart meters can be.',
+                'Economy 7 versions use night hours of '.$nightWindow->start().' to '.$nightWindow->end().' GMT'.match ($nightWindow->source) {
+                    NightWindow::SOURCE_OCTOPUS => ' (the hours Octopus bills this meter\'s night rate)',
+                    default => ' (assumed: Octopus\'s rates for this meter did not show them)',
+                }.'; they need a meter set up for Economy 7, which smart meters can be.',
                 'Tariffs marked "needs_specific_equipment" (Go, Intelligent Octopus, Flux, Cosy, Snug) need an EV, battery, solar, heat pump or storage heaters. Smart-charging slots outside their fixed cheap window are not included.',
                 'Exit fees, discounts and future price changes are not included.',
             ],

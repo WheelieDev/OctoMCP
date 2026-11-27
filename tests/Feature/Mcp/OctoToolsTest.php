@@ -10,9 +10,11 @@ use App\Mcp\Tools\GetMyMeters;
 use App\Mcp\Tools\GetPrices;
 use App\Models\Meter;
 use App\Models\User;
+use App\Octopus\GraphQL\RetrieveApplicableRates;
 use App\Octopus\Requests\RetrieveAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\Request;
 use Saloon\Laravel\Facades\Saloon;
 use Tests\Concerns\FakesOctopus;
 use Tests\TestCase;
@@ -178,31 +180,69 @@ class OctoToolsTest extends TestCase
             ->assertSee('Night hours were assumed to be 00:30 to 07:30 GMT');
     }
 
-    public function test_get_cost_uses_the_night_hours_saved_for_the_meter(): void
+    public function test_economy_7_uses_the_night_hours_octopus_bills(): void
     {
         $this->onEconomy7();
+        $this->octopusApplicableRates = $this->economy7ApplicableRates('2026-11-20', 10, '22:00', '06:00');
 
-        // 22:00 to 06:00 crosses midnight: 16 half-hours at night, 32 by day.
-        OctoServer::actingAs($this->connectedUserWithMeter(['night_starts_at' => '22:00', 'night_ends_at' => '06:00']))
+        // Octopus bills 22:00 to 06:00: 16 half-hours at night at 10p, 32 by day at 30p, plus 50p.
+        OctoServer::actingAs($this->connectedUserWithMeter())
             ->tool(GetCost::class, ['from' => '2026-11-25', 'to' => '2026-11-25'])
             ->assertOk()
             ->assertStructuredContentPath('economy_7.night_kwh', 8)
-            ->assertStructuredContentPath('economy_7.night_window.is_default', false)
             ->assertStructuredContentPath('total_pounds', 6.1)
+            ->assertStructuredContentPath('economy_7.night_window.start', '22:00')
+            ->assertStructuredContentPath('economy_7.night_window.end', '06:00')
+            ->assertStructuredContentPath('economy_7.night_window.is_default', false)
+            ->assertSee('octopus: the times Octopus bills')
             ->assertDontSee('Night hours were assumed');
+
+        Saloon::assertSent(fn (Request $request) => $request instanceof RetrieveApplicableRates
+            && $request->body()->get('variables')->mpxn === self::MPAN
+            && $request->body()->get('variables')->startAt === '2026-11-25T00:00:00Z'
+            && $request->body()->get('variables')->endAt === '2026-11-27T00:00:00Z');
     }
 
-    public function test_get_cost_night_hours_can_be_overridden_for_one_question(): void
+    public function test_economy_7_night_hours_from_octopus_are_cached(): void
     {
         $this->onEconomy7();
+        $this->octopusApplicableRates = $this->economy7ApplicableRates('2026-11-20', 10, '23:30', '06:30');
+        $user = $this->connectedUserWithMeter();
+
+        OctoServer::actingAs($user)->tool(GetMyMeters::class)
+            ->assertStructuredContentPath('meters.0.economy_7_night_window.start', '23:30');
+        OctoServer::actingAs($user)->tool(GetPrices::class)
+            ->assertStructuredContentPath('economy_7_night_window.start', '23:30');
+
+        Saloon::mockClient()->assertSentCount(1, RetrieveApplicableRates::class);
+    }
+
+    public function test_economy_7_falls_back_to_the_default_night_hours_when_octopus_cannot_say(): void
+    {
+        $this->onEconomy7();
+        Saloon::fake([
+            ...$this->currentFakes(),
+            RetrieveApplicableRates::class => MockResponse::make(['errors' => [['message' => 'Unauthorized.', 'extensions' => ['errorCode' => 'KT-CT-1111']]]]),
+        ]);
 
         OctoServer::actingAs($this->connectedUserWithMeter())
-            ->tool(GetCost::class, ['from' => '2026-11-25', 'to' => '2026-11-25', 'night_start' => '22:00', 'night_end' => '06:00'])
-            ->assertStructuredContentPath('total_pounds', 6.1);
+            ->tool(GetCost::class, ['from' => '2026-11-25', 'to' => '2026-11-25'])
+            ->assertOk()
+            ->assertStructuredContentPath('economy_7.night_kwh', 7)
+            ->assertStructuredContentPath('economy_7.night_window.is_default', true)
+            ->assertSee('Night hours were assumed to be 00:30 to 07:30 GMT');
+    }
 
-        OctoServer::actingAs($this->connectedUserWithMeter())
-            ->tool(GetCost::class, ['from' => '2026-11-25', 'to' => '2026-11-25', 'night_start' => '22:15', 'night_end' => '06:00'])
-            ->assertHasErrors(['Night hours must be times on the hour or half hour, like 00:30.']);
+    public function test_one_rate_meters_do_not_ask_octopus_for_night_hours(): void
+    {
+        $this->switchedTariffMidDay();
+        $this->fakeOctopus();
+
+        OctoServer::actingAs($this->connectedUserWithMeter())->tool(GetMyMeters::class)
+            ->assertOk()
+            ->assertStructuredContentPath('meters.0.economy_7_night_window', null);
+
+        Saloon::mockClient()->assertSentCount(0, RetrieveApplicableRates::class);
     }
 
     public function test_get_prices_shows_economy_7_day_and_night_rates_with_their_hours(): void

@@ -1,17 +1,13 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { useState, type FormEvent } from 'react';
+import { Head, Link, usePage } from '@inertiajs/react';
 
 import AppShell from '@/components/app-shell';
-import NightHours from '@/components/night-hours';
-import { cardClasses, primaryButtonClasses, secondaryButtonClasses } from '@/components/ui';
+import { cardClasses, secondaryButtonClasses } from '@/components/ui';
 
 interface Meter {
-    id: number;
     fuel: 'electricity' | 'gas';
     point_number: string;
     serial_number: string;
     is_export: boolean;
-    night_window: { start: string; end: string; is_default: boolean } | null;
 }
 
 interface Props {
@@ -26,54 +22,6 @@ const describe = (meter: Meter) => {
 
     return meter.is_export ? 'Electricity export' : 'Electricity';
 };
-
-function MeterNightHours({ meter }: { meter: Meter & { night_window: NonNullable<Meter['night_window']> } }) {
-    const [isEditing, setEditing] = useState(false);
-    const form = useForm({ start: meter.night_window.start, end: meter.night_window.end });
-
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-        form.patch(`/settings/meters/${meter.id}/night-window`, {
-            preserveScroll: true,
-            onSuccess: () => setEditing(false),
-        });
-    };
-
-    if (!isEditing) {
-        return (
-            <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3 text-xs text-lavender">
-                <span>
-                    Economy 7 night hours: {meter.night_window.start} to {meter.night_window.end} GMT
-                    {meter.night_window.is_default && ' (the usual default, not set by you)'}. Only used on a day and night
-                    tariff.
-                </span>
-                <button type="button" onClick={() => setEditing(true)} className="shrink-0 text-pink hover:text-pink-light">
-                    Change
-                </button>
-            </div>
-        );
-    }
-
-    return (
-        <form onSubmit={submit} className="mt-3 space-y-3 border-t border-line pt-3">
-            <NightHours
-                id={`night-${meter.id}`}
-                start={form.data.start}
-                end={form.data.end}
-                onChange={(window) => form.setData(window)}
-                error={form.errors.start ?? form.errors.end}
-            />
-            <div className="flex justify-end gap-3">
-                <button type="button" onClick={() => setEditing(false)} className="text-sm text-lavender hover:text-pink">
-                    Cancel
-                </button>
-                <button type="submit" disabled={form.processing} className={`${primaryButtonClasses} px-4 py-2`}>
-                    {form.processing ? 'Saving…' : 'Save night hours'}
-                </button>
-            </div>
-        </form>
-    );
-}
 
 export default function Settings({ accountNumber, meters }: Props) {
     const success = usePage().flash?.success as string | undefined;
@@ -126,7 +74,6 @@ export default function Settings({ accountNumber, meters }: Props) {
                                     {meter.fuel === 'gas' ? 'MPRN' : 'MPAN'} {meter.point_number} · Serial{' '}
                                     {meter.serial_number}
                                 </span>
-                                {meter.night_window && <MeterNightHours meter={{ ...meter, night_window: meter.night_window }} />}
                             </li>
                         ))}
                     </ul>

@@ -15,6 +15,7 @@ use App\Octopus\Generated\Requests\Products\GasTariffStandingCharges;
 use App\Octopus\Generated\Requests\Products\Product;
 use App\Octopus\Generated\Requests\Products\Products;
 use App\Octopus\GraphQL\ObtainKrakenToken;
+use App\Octopus\GraphQL\RetrieveApplicableRates;
 use App\Octopus\GraphQL\RetrieveBalance;
 use App\Octopus\GraphQL\RetrieveBills;
 use App\Octopus\GraphQL\RetrieveSmartDevices;
@@ -81,6 +82,9 @@ trait FakesOctopus
     /** @var list<array<string, mixed>> GraphQL errors smartMeterTelemetry answers with, if any */
     protected array $octopusTelemetryErrors = [];
 
+    /** @var list<array{value: string, validFrom: string, validTo: string}> rates Octopus bills the meter at, as applicableRates nodes */
+    protected array $octopusApplicableRates = [];
+
     /** @var array<string, mixed> the account fields RetrieveBalance asks for */
     protected array $octopusBalance = [];
 
@@ -107,6 +111,32 @@ trait FakesOctopus
     }
 
     /**
+     * Economy 7 rates as Octopus bills them: the night rate between the GMT
+     * times each night, the day rate the rest of the time, over the days.
+     *
+     * @return list<array{value: string, validFrom: string, validTo: string}>
+     */
+    protected function economy7ApplicableRates(string $firstDay, int $days, string $nightStart, string $nightEnd, float $day = 30, float $night = 10): array
+    {
+        $first = CarbonImmutable::parse("{$firstDay} 00:00", 'UTC');
+        $rates = [];
+        $dayFrom = $first->subDay();
+
+        // Each night starts on its day and ends then or the next morning, with the day rate between nights.
+        for ($i = -1; $i <= $days; $i++) {
+            $starts = $first->addDays($i)->setTimeFromTimeString($nightStart);
+            $ends = $first->addDays($i)->setTimeFromTimeString($nightEnd);
+            $ends = $ends->lte($starts) ? $ends->addDay() : $ends;
+
+            $rates[] = ['value' => (string) $day, 'validFrom' => $dayFrom->toIso8601String(), 'validTo' => $starts->toIso8601String()];
+            $rates[] = ['value' => (string) $night, 'validFrom' => $starts->toIso8601String(), 'validTo' => $ends->toIso8601String()];
+            $dayFrom = $ends;
+        }
+
+        return $rates;
+    }
+
+    /**
      * @return list<array{start: string, value: float}>
      */
     protected function halfHourlyReadings(string $day, float $kwh): array
@@ -122,6 +152,16 @@ trait FakesOctopus
     }
 
     protected function fakeOctopus(): void
+    {
+        Saloon::fake($this->currentFakes());
+    }
+
+    /**
+     * The responses fakeOctopus uses, so a test can replace one of them.
+     *
+     * @return array<class-string, mixed>
+     */
+    protected function currentFakes(): array
     {
         $rates = fn (array $table) => function (PendingRequest $request) use ($table) {
             preg_match('#-tariffs/([^/]+)/#', $request->getUrl(), $match);
@@ -151,7 +191,7 @@ trait FakesOctopus
             return MockResponse::make(['count' => count($results), 'next' => null, 'previous' => null, 'results' => $results]);
         };
 
-        Saloon::fake([
+        return [
             RetrieveAccount::class => fn () => MockResponse::make([
                 'number' => self::ACCOUNT_NUMBER,
                 'properties' => [[
@@ -191,6 +231,22 @@ trait FakesOctopus
                     ]],
                 ]]] : [],
             ]]]),
+            RetrieveApplicableRates::class => function (PendingRequest $request) {
+                $variables = (array) $request->body()->get('variables');
+                $start = CarbonImmutable::parse($variables['startAt']);
+                $end = CarbonImmutable::parse($variables['endAt']);
+
+                // Octopus clips each rate to the requested range.
+                return MockResponse::make(['data' => ['applicableRates' => ['edges' => collect($this->octopusApplicableRates)
+                    ->filter(fn (array $rate) => CarbonImmutable::parse($rate['validFrom'])->lt($end) && CarbonImmutable::parse($rate['validTo'])->gt($start))
+                    ->map(fn (array $rate) => ['node' => [
+                        'value' => $rate['value'],
+                        'validFrom' => CarbonImmutable::parse($rate['validFrom'])->max($start)->toIso8601String(),
+                        'validTo' => CarbonImmutable::parse($rate['validTo'])->min($end)->toIso8601String(),
+                    ]])
+                    ->values()
+                    ->all()]]]);
+            },
             RetrieveBalance::class => fn () => MockResponse::make(['data' => ['account' => $this->octopusBalance]]),
             RetrieveBills::class => function (PendingRequest $request) {
                 $variables = (array) $request->body()->get('variables');
@@ -262,7 +318,7 @@ trait FakesOctopus
                     'dual_register_electricity_tariffs' => $twoRateCode === null ? [] : ['_H' => ['direct_debit_monthly' => ['code' => $twoRateCode]]],
                 ]);
             },
-        ]);
+        ];
     }
 
     /**

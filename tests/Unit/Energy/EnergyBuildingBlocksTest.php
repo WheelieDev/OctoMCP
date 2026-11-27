@@ -107,11 +107,85 @@ class EnergyBuildingBlocksTest extends TestCase
 
     public function test_night_hours_can_cross_midnight(): void
     {
-        $window = NightWindow::fromTimes('23:00', '06:00');
+        $window = NightWindow::fromOctopusTimes('23:00', '06:00');
 
         $this->assertTrue($window->contains(CarbonImmutable::parse('2026-01-15T23:30:00Z')));
         $this->assertTrue($window->contains(CarbonImmutable::parse('2026-01-15T05:30:00Z')));
         $this->assertFalse($window->contains(CarbonImmutable::parse('2026-01-15T06:00:00Z')));
         $this->assertFalse($window->contains(CarbonImmutable::parse('2026-01-15T22:30:00Z')));
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: float}>  $slots  from, to, pence
+     * @return list<array{value: string, validFrom: string, validTo: string}>
+     */
+    private static function billedRates(array $slots): array
+    {
+        return array_map(fn (array $slot) => ['value' => (string) $slot[2], 'validFrom' => $slot[0], 'validTo' => $slot[1]], $slots);
+    }
+
+    public function test_night_hours_are_read_from_the_rates_octopus_bills(): void
+    {
+        $window = NightWindow::fromApplicableRates(self::billedRates([
+            ['2026-11-25T00:00:00Z', '2026-11-25T00:30:00Z', 25.1],
+            ['2026-11-25T00:30:00Z', '2026-11-25T07:30:00Z', 12.4],
+            ['2026-11-25T07:30:00Z', '2026-11-26T00:30:00Z', 25.1],
+            ['2026-11-26T00:30:00Z', '2026-11-26T07:30:00Z', 12.4],
+            ['2026-11-26T07:30:00Z', '2026-11-27T00:00:00Z', 25.1],
+        ]), CarbonImmutable::parse('2026-11-25T00:00:00Z'), CarbonImmutable::parse('2026-11-27T00:00:00Z'));
+
+        $this->assertSame('00:30', $window->start());
+        $this->assertSame('07:30', $window->end());
+        $this->assertSame(NightWindow::SOURCE_OCTOPUS, $window->source);
+        $this->assertFalse($window->isDefault);
+    }
+
+    public function test_night_hours_that_cross_midnight_are_joined_up_and_clipped_nights_ignored(): void
+    {
+        // Half-hourly slots, as Octopus may also give them: night from 23:00 to 06:00.
+        $slots = [];
+        $start = CarbonImmutable::parse('2026-11-25T00:00:00Z');
+
+        for ($i = 0; $i < 96; $i++) {
+            $from = $start->addMinutes(30 * $i);
+            $minute = $from->hour * 60 + $from->minute;
+            $slots[] = [$from->toIso8601ZuluString(), $from->addMinutes(30)->toIso8601ZuluString(), $minute >= 23 * 60 || $minute < 6 * 60 ? 9.5 : 28];
+        }
+
+        $window = NightWindow::fromApplicableRates(self::billedRates($slots), $start, $start->addDays(2));
+
+        $this->assertSame('23:00', $window->start());
+        $this->assertSame('06:00', $window->end());
+    }
+
+    public function test_rates_that_do_not_show_one_night_window_give_none(): void
+    {
+        $from = CarbonImmutable::parse('2026-11-25T00:00:00Z');
+        $to = $from->addDays(2);
+
+        // One rate all day.
+        $this->assertNull(NightWindow::fromApplicableRates(self::billedRates([['2026-11-25T00:00:00Z', '2026-11-27T00:00:00Z', 21.8]]), $from, $to));
+
+        // Only a night cut off by the range.
+        $this->assertNull(NightWindow::fromApplicableRates(self::billedRates([
+            ['2026-11-25T00:00:00Z', '2026-11-25T07:00:00Z', 10],
+            ['2026-11-25T07:00:00Z', '2026-11-27T00:00:00Z', 30],
+        ]), $from, $to));
+
+        // Nights that disagree.
+        $this->assertNull(NightWindow::fromApplicableRates(self::billedRates([
+            ['2026-11-25T00:00:00Z', '2026-11-25T00:30:00Z', 30],
+            ['2026-11-25T00:30:00Z', '2026-11-25T07:30:00Z', 10],
+            ['2026-11-25T07:30:00Z', '2026-11-26T01:00:00Z', 30],
+            ['2026-11-26T01:00:00Z', '2026-11-26T08:00:00Z', 10],
+            ['2026-11-26T08:00:00Z', '2026-11-27T00:00:00Z', 30],
+        ]), $from, $to));
+
+        // Switch times off the half hour.
+        $this->assertNull(NightWindow::fromApplicableRates(self::billedRates([
+            ['2026-11-25T00:00:00Z', '2026-11-25T00:15:00Z', 30],
+            ['2026-11-25T00:15:00Z', '2026-11-25T07:15:00Z', 10],
+            ['2026-11-25T07:15:00Z', '2026-11-27T00:00:00Z', 30],
+        ]), $from, $to));
     }
 }

@@ -6,12 +6,16 @@ use App\Enums\Fuel;
 use App\Models\Meter;
 use App\Models\User;
 use App\Octopus\Agreement;
+use App\Octopus\GraphQL\GraphQLError;
+use App\Octopus\GraphQL\RetrieveApplicableRates;
 use App\Octopus\GraphQL\RetrieveSmartDevices;
 use App\Octopus\OctopusConnector;
 use App\Octopus\OctopusGraphQLConnector;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Saloon\Exceptions\Request\FatalRequestException;
+use Saloon\Exceptions\Request\RequestException;
 
 /**
  * One user's Octopus account: their saved meters, and Octopus access with
@@ -24,6 +28,11 @@ class EnergyAccount
     private const SMART_DEVICES_CACHE_SECONDS = 86400;
 
     private const NO_SMART_DEVICES_CACHE_SECONDS = 600;
+
+    private const NIGHT_WINDOW_CACHE_SECONDS = 86400;
+
+    /** How many days of billed rates to read the night hours from. */
+    private const NIGHT_WINDOW_DAYS = 2;
 
     private ?OctopusConnector $octopus = null;
 
@@ -177,5 +186,45 @@ class EnergyAccount
         }
 
         return $devices;
+    }
+
+    /**
+     * The meter's Economy 7 night hours: the times Octopus bills its night
+     * rate if it is on a two-rate tariff now and Octopus shows them, or else
+     * the most common window.
+     */
+    public function nightWindow(Meter $meter): NightWindow
+    {
+        $fromOctopus = $this->agreementAt($meter, CarbonImmutable::now())?->tariff->isMultiRate()
+            ? $this->nightWindowFromOctopus($meter)
+            : null;
+
+        return $fromOctopus ?? NightWindow::default();
+    }
+
+    private function nightWindowFromOctopus(Meter $meter): ?NightWindow
+    {
+        $key = "octopus:night-window:meter:{$meter->id}";
+        $cached = Cache::get($key);
+
+        if (is_array($cached)) {
+            return $cached === [] ? null : NightWindow::fromOctopusTimes($cached['start'], $cached['end']);
+        }
+
+        $end = CarbonImmutable::today('UTC');
+        $start = $end->subDays(self::NIGHT_WINDOW_DAYS);
+
+        try {
+            $rates = $this->octopusGraphQL()->fetch(new RetrieveApplicableRates($this->accountNumber(), $meter->point_number, $start, $end))['applicableRates']['edges'] ?? [];
+        } catch (GraphQLError|RequestException|FatalRequestException) {
+            // Use the default for now, and ask Octopus again next time.
+            return null;
+        }
+
+        $window = NightWindow::fromApplicableRates(collect($rates)->pluck('node')->filter()->all(), $start, $end);
+
+        Cache::put($key, $window === null ? [] : ['start' => $window->start(), 'end' => $window->end()], self::NIGHT_WINDOW_CACHE_SECONDS);
+
+        return $window;
     }
 }

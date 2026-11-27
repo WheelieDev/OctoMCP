@@ -42,7 +42,7 @@ class GetMyMeters extends OctopusTool
                         'since' => $agreement->validFrom->toIso8601String(),
                         'until' => $agreement->validTo?->toIso8601String(),
                     ],
-                    'economy_7_night_window' => $agreement?->tariff->isMultiRate() ? $meter->nightWindow()->toArray() : null,
+                    'economy_7_night_window' => $agreement?->tariff->isMultiRate() ? $account->nightWindow($meter)->toArray() : null,
                 ];
             })->values()->all(),
         ]);

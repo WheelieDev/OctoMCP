@@ -47,7 +47,7 @@ class GetPrices extends OctopusTool
         }
 
         $period = Period::between($from, $to);
-        $rates = $this->prices->unitPrices($tariff, $period, $meter->nightWindow());
+        $rates = $this->prices->unitPrices($tariff, $period, $account->nightWindow($meter));
         $standing = $this->prices->standingCharges($tariff, Period::between(CarbonImmutable::today(Period::TIMEZONE), CarbonImmutable::tomorrow(Period::TIMEZONE)));
 
         $slots = $this->halfHourSlots($rates, $from, $to);

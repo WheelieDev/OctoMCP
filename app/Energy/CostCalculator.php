@@ -27,15 +27,14 @@ class CostCalculator
 
     /**
      * @param  string  $gasUnit  "m3" or "kwh": what the gas meter reports in
-     * @param  ?NightWindow  $nightWindow  overrides the meter's Economy 7 night hours
      * @return array<string, mixed>
      */
-    public function forMeter(EnergyAccount $account, Meter $meter, Period $period, string $gasUnit = 'm3', ?NightWindow $nightWindow = null): array
+    public function forMeter(EnergyAccount $account, Meter $meter, Period $period, string $gasUnit = 'm3'): array
     {
         $readings = $this->consumption->readings($account->octopus(), $meter, $period);
         $kwhPerUnit = $this->kwhPerUnit($meter, $gasUnit);
         $isExport = $meter->is_export;
-        $nightWindow ??= $meter->nightWindow();
+        $nightWindow = $account->nightWindow($meter);
         $twoRate = null;
 
         $days = collect($period->days())->mapWithKeys(fn ($day) => [$day->toDateString() => ['kwh' => 0.0, 'energy' => 0.0, 'standing' => 0.0]])->all();
@@ -106,7 +105,7 @@ class CostCalculator
             ];
 
             if ($nightWindow->isDefault) {
-                $summary['notes'][] = 'Night hours were assumed to be '.NightWindow::DEFAULT_START.' to '.NightWindow::DEFAULT_END.' GMT, the most common Economy 7 window. Octopus does not publish them; the user can set theirs in Octo MCP\'s settings, or ask again with night_start and night_end.';
+                $summary['notes'][] = 'Night hours were assumed to be '.NightWindow::DEFAULT_START.' to '.NightWindow::DEFAULT_END.' GMT, the most common Economy 7 window, as Octopus\'s rates for this meter did not show them.';
             }
         }
 

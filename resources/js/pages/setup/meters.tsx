@@ -2,7 +2,6 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
 import AppShell from '@/components/app-shell';
-import NightHours from '@/components/night-hours';
 import { cardClasses, errorClasses, primaryButtonClasses, secondaryButtonClasses } from '@/components/ui';
 import WizardSteps from '@/components/wizard-steps';
 
@@ -16,12 +15,9 @@ interface OctopusMeter {
     is_two_rate: boolean;
 }
 
-type NightWindows = Record<string, { start: string; end: string }>;
-
 interface Props {
     meters: OctopusMeter[];
     selected: string[];
-    nightWindows?: NightWindows;
     unavailable: string | null;
 }
 
@@ -42,9 +38,8 @@ const latestReading = (meter: OctopusMeter) =>
         ? `Last reading ${new Date(meter.latest_reading_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
         : 'No smart readings yet';
 
-export default function Meters({ meters, selected, nightWindows = {}, unavailable }: Props) {
-    const form = useForm({ meters: selected, night_windows: nightWindows });
-    const errors = form.errors as Record<string, string | undefined>;
+export default function Meters({ meters, selected, unavailable }: Props) {
+    const form = useForm({ meters: selected });
 
     const toggle = (key: string) => {
         form.setData(
@@ -80,46 +75,27 @@ export default function Meters({ meters, selected, nightWindows = {}, unavailabl
                     </p>
                 ) : (
                     <form onSubmit={submit} className="mt-6 space-y-3">
-                        {meters.map((meter) => {
-                            const isChosen = form.data.meters.includes(meter.key);
-                            const nightWindow = form.data.night_windows[meter.key];
-
-                            return (
-                                <div
-                                    key={meter.key}
-                                    className={`rounded-xl border bg-deep/60 p-4 transition ${isChosen ? 'border-pink' : 'border-line'}`}
-                                >
-                                    <label className="flex cursor-pointer items-start gap-3">
-                                        <input
-                                            type="checkbox"
-                                            checked={isChosen}
-                                            onChange={() => toggle(meter.key)}
-                                            className="mt-1 accent-pink"
-                                        />
-                                        <span className="text-sm">
-                                            <span className="block font-medium text-white">{describe(meter)}</span>
-                                            <span className="block text-lavender">
-                                                {meter.fuel === 'gas' ? 'MPRN' : 'MPAN'} {meter.point_number} · Serial{' '}
-                                                {meter.serial_number}
-                                            </span>
-                                            <span className="block text-xs text-lavender/70">{latestReading(meter)}</span>
-                                        </span>
-                                    </label>
-
-                                    {meter.is_two_rate && isChosen && nightWindow && (
-                                        <div className="mt-4 border-t border-line pt-4 pl-7">
-                                            <NightHours
-                                                id={`night-${meter.key}`}
-                                                start={nightWindow.start}
-                                                end={nightWindow.end}
-                                                onChange={(window) => form.setData('night_windows', { ...form.data.night_windows, [meter.key]: window })}
-                                                error={errors[`night_windows.${meter.key}.start`] ?? errors[`night_windows.${meter.key}.end`]}
-                                            />
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
+                        {meters.map((meter) => (
+                            <label
+                                key={meter.key}
+                                className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-deep/60 p-4 transition has-[:checked]:border-pink"
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.meters.includes(meter.key)}
+                                    onChange={() => toggle(meter.key)}
+                                    className="mt-1 accent-pink"
+                                />
+                                <span className="text-sm">
+                                    <span className="block font-medium text-white">{describe(meter)}</span>
+                                    <span className="block text-lavender">
+                                        {meter.fuel === 'gas' ? 'MPRN' : 'MPAN'} {meter.point_number} · Serial{' '}
+                                        {meter.serial_number}
+                                    </span>
+                                    <span className="block text-xs text-lavender/70">{latestReading(meter)}</span>
+                                </span>
+                            </label>
+                        ))}
 
                         {form.errors.meters && <p className={errorClasses}>{form.errors.meters}</p>}
 

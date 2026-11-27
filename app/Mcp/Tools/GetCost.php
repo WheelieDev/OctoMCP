@@ -5,7 +5,6 @@ namespace App\Mcp\Tools;
 use App\Energy\CostCalculator;
 use App\Energy\EnergyAccount;
 use App\Energy\EnergyException;
-use App\Energy\NightWindow;
 use App\Energy\Period;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
@@ -35,11 +34,7 @@ class GetCost extends OctopusTool
         $meter = $account->meter(self::optionalInt($request, 'meter_id'));
         $period = Period::ofDays($request->get('from'), $request->get('to'), defaultDays: 7, maxDays: 93);
 
-        $nightWindow = $request->get('night_start') === null && $request->get('night_end') === null
-            ? null
-            : NightWindow::fromTimes($request->get('night_start'), $request->get('night_end'));
-
-        return Response::structured($this->costs->forMeter($account, $meter, $period, $gasUnit, $nightWindow));
+        return Response::structured($this->costs->forMeter($account, $meter, $period, $gasUnit));
     }
 
     /**
@@ -52,8 +47,6 @@ class GetCost extends OctopusTool
             'from' => $schema->string()->format('date')->description('First UK day, as YYYY-MM-DD. Defaults to a week before "to". At most 93 days.'),
             'to' => $schema->string()->format('date')->description('Last UK day, inclusive, as YYYY-MM-DD. Defaults to yesterday.'),
             'gas_unit' => $schema->string()->enum(['m3', 'kwh'])->description('What a gas meter reports in: m3 for SMETS2 meters (the default), kwh for SMETS1.'),
-            'night_start' => $schema->string()->description('For Economy 7: when the night rate starts, as HH:MM in GMT (e.g. 00:30). Overrides the night hours saved for the meter; give night_end too.'),
-            'night_end' => $schema->string()->description('For Economy 7: when the night rate ends, as HH:MM in GMT (e.g. 07:30).'),
         ];
     }
 }
