@@ -22,6 +22,7 @@ class SettingsController extends Controller
 
         return Inertia::render('settings', [
             'accountNumber' => $user->octopus_account_number,
+            'mcpUrl' => url('/mcp'),
             'meters' => $user->meters()->oldest('id')->get()->map(fn ($meter) => [
                 'fuel' => $meter->fuel->value,
                 'point_number' => $meter->point_number,

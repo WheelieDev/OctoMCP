@@ -242,6 +242,7 @@ class SetupTest extends TestCase
         $this->get(route('settings'))->assertInertia(fn (Assert $page) => $page
             ->component('settings')
             ->where('accountNumber', self::ACCOUNT)
+            ->where('mcpUrl', url('/mcp'))
             ->has('meters', 2));
     }
 

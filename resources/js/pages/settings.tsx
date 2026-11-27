@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import AgentGuide from '@/components/agent-guide';
 import AppShell from '@/components/app-shell';
 import { cardClasses, secondaryButtonClasses } from '@/components/ui';
 
@@ -12,6 +13,7 @@ interface Meter {
 
 interface Props {
     accountNumber: string;
+    mcpUrl: string;
     meters: Meter[];
 }
 
@@ -23,7 +25,7 @@ const describe = (meter: Meter) => {
     return meter.is_export ? 'Electricity export' : 'Electricity';
 };
 
-export default function Settings({ accountNumber, meters }: Props) {
+export default function Settings({ accountNumber, mcpUrl, meters }: Props) {
     const success = usePage().flash?.success as string | undefined;
 
     return (
@@ -37,6 +39,8 @@ export default function Settings({ accountNumber, meters }: Props) {
             )}
 
             <div className="space-y-6">
+                <AgentGuide mcpUrl={mcpUrl} />
+
                 <section className={cardClasses}>
                     <div className="flex items-start justify-between gap-4">
                         <div>
