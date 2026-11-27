@@ -111,7 +111,7 @@ class SetupController extends Controller
             $user->meters()->createMany($chosen->map->attributes());
         });
 
-        Inertia::flash('success', 'Your Octopus account is connected. Now add Octo MCP to your AI assistant below.');
+        Inertia::flash('success', 'Your Octopus account is connected. Now add OctoMCP to your AI assistant below.');
 
         return to_route('settings');
     }

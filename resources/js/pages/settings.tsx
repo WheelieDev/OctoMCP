@@ -2,6 +2,8 @@ import { Head, Link, usePage } from '@inertiajs/react';
 
 import AgentGuide from '@/components/agent-guide';
 import AppShell from '@/components/app-shell';
+import DeleteAccount from '@/components/delete-account';
+import SupportProject from '@/components/support-project';
 import { cardClasses, secondaryButtonClasses } from '@/components/ui';
 
 interface Meter {
@@ -82,6 +84,10 @@ export default function Settings({ accountNumber, mcpUrl, meters }: Props) {
                         ))}
                     </ul>
                 </section>
+
+                <SupportProject />
+
+                <DeleteAccount />
             </div>
         </AppShell>
     );

@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import SiteFooter from '@/components/site-footer';
 import { primaryButtonClasses, secondaryButtonClasses } from '@/components/ui';
 import type { SharedProps } from '@/types';
 
@@ -14,12 +15,12 @@ export default function Welcome() {
 
     return (
         <>
-            <Head title="Your Octopus Energy account, in your AI assistant" />
+            <Head title="Ask Claude or ChatGPT about your Octopus Energy account" />
             <main className="min-h-screen bg-night bg-[radial-gradient(ellipse_at_top,_var(--color-deep),_var(--color-night)_70%)] px-4 py-10 text-white">
                 <div className="mx-auto max-w-3xl">
                     <header className="flex items-center justify-between">
                         <p className="text-2xl font-semibold tracking-tight">
-                            Octo <span className="text-pink">MCP</span>
+                            Octo<span className="text-pink">MCP</span>
                         </p>
                         {auth.user ? (
                             <Link href="/settings" className={secondaryButtonClasses}>
@@ -33,16 +34,20 @@ export default function Welcome() {
                     </header>
 
                     <section className="py-24 text-center">
+                        <p className="mb-6 inline-block rounded-full border border-pink/40 bg-pink/10 px-3 py-1 text-xs font-medium text-pink-light">
+                            Unofficial · Not affiliated with Octopus Energy
+                        </p>
                         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">
-                            Talk to your <span className="text-pink">Octopus Energy</span> account
+                            Ask <span className="text-pink">Claude</span> or <span className="text-pink">ChatGPT</span> about your Octopus Energy
+                            account
                         </h1>
                         <p className="mx-auto mt-6 max-w-xl text-lg text-lavender">
-                            Octo MCP connects your Octopus account to AI assistants like Claude, so you can ask about
+                            OctoMCP connects your Octopus account to AI assistants like Claude, so you can ask about
                             your meters, usage, costs and bills in plain English.
                         </p>
                         <div className="mt-10">
-                            <Link href={auth.user ? '/settings' : '/login'} className={primaryButtonClasses}>
-                                {auth.user ? 'Go to settings' : 'Get started'}
+                            <Link href={auth.user ? '/settings' : '/register'} className={primaryButtonClasses}>
+                                {auth.user ? 'Go to settings' : 'Create a free account'}
                             </Link>
                         </div>
                     </section>
@@ -55,6 +60,8 @@ export default function Welcome() {
                             </div>
                         ))}
                     </section>
+
+                    <SiteFooter />
                 </div>
             </main>
         </>

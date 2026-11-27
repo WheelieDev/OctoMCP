@@ -61,7 +61,7 @@ class OctoToolsTest extends TestCase
     {
         OctoServer::actingAs(User::factory()->create())
             ->tool(GetMyMeters::class)
-            ->assertHasErrors(['Your Octopus account is not connected to Octo MCP yet. Connect it at '.route('setup.connect').' and try again.']);
+            ->assertHasErrors(['Your Octopus account is not connected to OctoMCP yet. Connect it at '.route('setup.connect').' and try again.']);
     }
 
     public function test_get_my_meters_lists_meters_with_their_current_tariff(): void

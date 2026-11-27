@@ -27,7 +27,7 @@ class Prices
     public function unitRates(TariffCode $tariff, Period $period): RateSchedule
     {
         if ($tariff->isMultiRate()) {
-            throw new EnergyException("{$tariff->code} has separate day and night rates (such as Economy 7), which Octo MCP cannot price yet.");
+            throw new EnergyException("{$tariff->code} has separate day and night rates (such as Economy 7), which OctoMCP cannot price yet.");
         }
 
         return $this->schedule('unit-rates', $tariff, $period, fn (OctopusConnector $octopus, int $page) => $tariff->fuel === Fuel::Electricity
@@ -46,7 +46,7 @@ class Prices
         }
 
         if ($tariff->fuel !== Fuel::Electricity || $tariff->rates !== 2) {
-            throw new EnergyException("{$tariff->code} has {$tariff->rates} rates, which Octo MCP cannot price yet.");
+            throw new EnergyException("{$tariff->code} has {$tariff->rates} rates, which OctoMCP cannot price yet.");
         }
 
         return new TwoRatePrices(

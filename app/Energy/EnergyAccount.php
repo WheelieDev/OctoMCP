@@ -46,7 +46,7 @@ class EnergyAccount
     public static function for(?User $user): self
     {
         if ($user === null || ! $user->hasConnectedOctopus() || $user->meters()->doesntExist()) {
-            throw new EnergyException('Your Octopus account is not connected to Octo MCP yet. Connect it at '.route('setup.connect').' and try again.');
+            throw new EnergyException('Your Octopus account is not connected to OctoMCP yet. Connect it at '.route('setup.connect').' and try again.');
         }
 
         return new self($user);

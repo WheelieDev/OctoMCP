@@ -1,4 +1,6 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, Link } from '@inertiajs/react';
+
+import SiteFooter from '@/components/site-footer';
 
 const inputClasses =
     'mt-1.5 block w-full rounded-lg border border-line bg-deep px-3.5 py-2.5 text-sm text-white placeholder:text-lavender/50 focus:border-pink focus:ring-2 focus:ring-pink/30 focus:outline-none';
@@ -9,9 +11,9 @@ export default function Login() {
             <Head title="Log in" />
             <main className="flex min-h-screen items-center justify-center bg-night bg-[radial-gradient(ellipse_at_top,_var(--color-deep),_var(--color-night)_70%)] px-4 text-white">
                 <div className="w-full max-w-sm">
-                    <p className="mb-8 text-center text-2xl font-semibold tracking-tight">
-                        Octo <span className="text-pink">MCP</span>
-                    </p>
+                    <Link href="/" className="mb-8 block text-center text-2xl font-semibold tracking-tight">
+                        Octo<span className="text-pink">MCP</span>
+                    </Link>
 
                     <div className="rounded-2xl border border-line bg-panel/80 p-8 shadow-2xl shadow-black/40">
                         <h1 className="mb-6 text-xl font-semibold">Log in</h1>
@@ -69,6 +71,15 @@ export default function Login() {
                             )}
                         </Form>
                     </div>
+
+                    <p className="mt-6 text-center text-sm text-lavender">
+                        New here?{' '}
+                        <Link href="/register" className="text-pink hover:text-pink-light">
+                            Create an account
+                        </Link>
+                    </p>
+
+                    <SiteFooter />
                 </div>
             </main>
         </>
