@@ -10,8 +10,11 @@ use RuntimeException;
  */
 class GraphQLError extends RuntimeException
 {
-    /** Codes Kraken gives when the token is missing, expired or invalid. */
-    private const EXPIRED_TOKEN_CODES = ['KT-CT-1111', 'KT-CT-1112', 'KT-CT-1124'];
+    /**
+     * Codes Kraken gives when the token is missing or expired. KT-CT-1111
+     * (Unauthorized) is left out: it means the key may not run that query.
+     */
+    private const EXPIRED_TOKEN_CODES = ['KT-CT-1112', 'KT-CT-1124'];
 
     /** Codes obtainKrakenToken gives for an API key it will not accept. */
     private const REJECTED_KEY_CODES = ['KT-CT-1134', 'KT-CT-1135', 'KT-CT-1139', 'KT-CT-11334'];
@@ -34,6 +37,11 @@ class GraphQLError extends RuntimeException
     public function isExpiredToken(): bool
     {
         return in_array($this->errorCode, self::EXPIRED_TOKEN_CODES, true);
+    }
+
+    public function isRateLimited(): bool
+    {
+        return in_array($this->errorCode, ['KT-GB-4042'], true);
     }
 
     public function isRejectedApiKey(): bool

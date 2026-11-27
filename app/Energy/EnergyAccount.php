@@ -48,6 +48,11 @@ class EnergyAccount
         return $this->octopus ??= new OctopusConnector($this->user->octopus_api_key);
     }
 
+    public function accountNumber(): string
+    {
+        return $this->user->octopus_account_number;
+    }
+
     public function octopusGraphQL(): OctopusGraphQLConnector
     {
         return $this->octopusGraphQL ??= new OctopusGraphQLConnector($this->user->octopus_api_key);
@@ -148,7 +153,7 @@ class EnergyAccount
      */
     private function smartDevicesFromOctopus(): array
     {
-        $account = $this->octopusGraphQL()->fetch(new RetrieveSmartDevices($this->user->octopus_account_number))['account'] ?? [];
+        $account = $this->octopusGraphQL()->fetch(new RetrieveSmartDevices($this->accountNumber()))['account'] ?? [];
         $devices = [];
 
         foreach ($account['electricityAgreements'] ?? [] as $agreement) {

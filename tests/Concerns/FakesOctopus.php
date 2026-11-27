@@ -15,7 +15,10 @@ use App\Octopus\Generated\Requests\Products\GasTariffStandingCharges;
 use App\Octopus\Generated\Requests\Products\Product;
 use App\Octopus\Generated\Requests\Products\Products;
 use App\Octopus\GraphQL\ObtainKrakenToken;
+use App\Octopus\GraphQL\RetrieveBalance;
+use App\Octopus\GraphQL\RetrieveBills;
 use App\Octopus\GraphQL\RetrieveSmartDevices;
+use App\Octopus\GraphQL\RetrieveTransactions;
 use App\Octopus\GraphQL\SmartMeterTelemetry;
 use App\Octopus\Requests\RetrieveAccount;
 use Carbon\CarbonImmutable;
@@ -77,6 +80,15 @@ trait FakesOctopus
 
     /** @var list<array<string, mixed>> GraphQL errors smartMeterTelemetry answers with, if any */
     protected array $octopusTelemetryErrors = [];
+
+    /** @var array<string, mixed> the account fields RetrieveBalance asks for */
+    protected array $octopusBalance = [];
+
+    /** @var list<array<string, mixed>> bills, newest first, as BillInterface fields */
+    protected array $octopusBills = [];
+
+    /** @var list<array<string, mixed>> transactions, newest first, as TransactionType fields */
+    protected array $octopusTransactions = [];
 
     protected function connectedUserWithMeter(array $meter = []): User
     {
@@ -179,6 +191,34 @@ trait FakesOctopus
                     ]],
                 ]]] : [],
             ]]]),
+            RetrieveBalance::class => fn () => MockResponse::make(['data' => ['account' => $this->octopusBalance]]),
+            RetrieveBills::class => function (PendingRequest $request) {
+                $variables = (array) $request->body()->get('variables');
+
+                $bills = collect($this->octopusBills)
+                    ->filter(fn (array $bill) => $bill['issuedDate'] >= $variables['issuedFrom'] && $bill['issuedDate'] < $variables['issuedTo'])
+                    ->values();
+
+                return MockResponse::make(['data' => ['account' => ['bills' => [
+                    'totalCount' => $bills->count(),
+                    'edges' => $bills->take($variables['first'])->map(fn (array $bill) => ['node' => $bill])->all(),
+                ]]]]);
+            },
+            RetrieveTransactions::class => function (PendingRequest $request) {
+                $variables = (array) $request->body()->get('variables');
+                $offset = isset($variables['after']) ? (int) base64_decode($variables['after']) : 0;
+
+                $transactions = collect($this->octopusTransactions)
+                    ->filter(fn (array $transaction) => $transaction['postedDate'] >= $variables['postedFrom'] && $transaction['postedDate'] < $variables['postedTo'])
+                    ->values();
+                $page = $transactions->slice($offset, $variables['first'])->values();
+                $hasNextPage = $offset + $page->count() < $transactions->count();
+
+                return MockResponse::make(['data' => ['account' => ['transactions' => [
+                    'pageInfo' => ['hasNextPage' => $hasNextPage, 'endCursor' => $hasNextPage ? base64_encode((string) ($offset + $page->count())) : null],
+                    'edges' => $page->map(fn (array $transaction) => ['node' => $transaction])->all(),
+                ]]]]);
+            },
             SmartMeterTelemetry::class => function (PendingRequest $request) {
                 if ($this->octopusTelemetryErrors !== []) {
                     return MockResponse::make(['errors' => $this->octopusTelemetryErrors, 'data' => ['smartMeterTelemetry' => null]]);

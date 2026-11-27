@@ -132,7 +132,7 @@ class LiveUsageTest extends TestCase
         $this->fakeOctopus();
 
         OctoServer::actingAs($this->connectedUserWithMeter())->tool(GetLiveUsage::class)
-            ->assertHasErrors(['Octopus is limiting how often live readings can be fetched. Wait a minute and try again.']);
+            ->assertHasErrors(['Octopus is limiting how often this can be fetched. Wait a minute and try again.']);
     }
 
     public function test_the_kraken_token_and_device_are_reused_between_calls(): void

@@ -72,17 +72,16 @@ class LiveUsage
             ->values();
     }
 
+    /**
+     * @throws GraphQLError for errors that are not about live readings
+     */
     private function messageFor(GraphQLError $error): string
     {
-        if ($error->isRejectedApiKey()) {
-            return 'Octopus rejected the saved API key. Update it at '.route('setup.connect').' and try again.';
-        }
-
         return match ($error->errorCode) {
             'KT-GB-4039', 'KT-GB-4050', 'KT-GB-4056' => self::NO_HOME_MINI,
             'KT-GB-4051' => 'Octopus does not keep live readings that far back. Choose a shorter period, or use get_consumption for older readings.',
-            'KT-GB-4042' => 'Octopus is limiting how often live readings can be fetched. Wait a minute and try again.',
-            default => 'Octopus could not provide live readings just now. Try again in a moment.',
+            'KT-GB-4043' => 'Octopus could not reach the Home Mini just now. Try again in a moment.',
+            default => throw $error,
         };
     }
 }
