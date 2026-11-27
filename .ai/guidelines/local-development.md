@@ -8,3 +8,11 @@ Laravel Herd is not installed, so this **overrides** the Boost rules that assume
 - **Tests:** run `php artisan test` on the host, never in a container: `.kiri/run` refuses test commands so they cannot touch the development database.
 - **Queue:** restart it after modifying queued job classes with `docker compose restart queue`.
 - **Mail:** Mailpit catches every email at http://localhost:8026.
+
+## Octopus API client
+
+The Octopus REST client is a Saloon SDK. `app/Octopus/Generated` is generated from Octopus's OpenAPI spec and must never be edited by hand: regenerate it with `tools/saloon-sdk-generator/generate-octopus-sdk`, which downloads the spec, fixes what the generator cannot read, generates and runs Pint. The generator lives in its own Composer project under `tools/` because it needs Guzzle 7 and the app is on Guzzle 8.
+
+- **Hand-written code** lives in `app/Octopus` outside `Generated/`: `OctopusConnector` (base URL from `config('services.octopus.url')`, the API key as the Basic auth username, no auth without a key) and requests the spec leaves out, such as `Requests/RetrieveAccount` (`GET /v1/accounts/{account_number}/`).
+- **Usage:** `(new OctopusConnector($user->octopus_api_key))->electricityMeterPoints()->electricityConsumption($mpan, $serial)`; `new OctopusConnector()` for public endpoints such as products and tariffs.
+- **Tests:** fake Octopus with `Saloon::fake([...])`. `tests/TestCase.php` prevents stray requests, so an unfaked request fails the test.

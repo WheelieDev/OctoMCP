@@ -18,6 +18,10 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
+    'octopus' => [
+        'url' => env('OCTOPUS_API_URL', 'https://api.oegb-kraken.energy'),
+    ],
+
     'resend' => [
         'key' => env('RESEND_API_KEY'),
     ],

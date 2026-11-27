@@ -12,6 +12,14 @@ Laravel Herd is not installed, so this **overrides** the Boost rules that assume
 - **Queue:** restart it after modifying queued job classes with `docker compose restart queue`.
 - **Mail:** Mailpit catches every email at http://localhost:8026.
 
+## Octopus API client
+
+The Octopus REST client is a Saloon SDK. `app/Octopus/Generated` is generated from Octopus's OpenAPI spec and must never be edited by hand: regenerate it with `tools/saloon-sdk-generator/generate-octopus-sdk`, which downloads the spec, fixes what the generator cannot read, generates and runs Pint. The generator lives in its own Composer project under `tools/` because it needs Guzzle 7 and the app is on Guzzle 8.
+
+- **Hand-written code** lives in `app/Octopus` outside `Generated/`: `OctopusConnector` (base URL from `config('services.octopus.url')`, the API key as the Basic auth username, no auth without a key) and requests the spec leaves out, such as `Requests/RetrieveAccount` (`GET /v1/accounts/{account_number}/`).
+- **Usage:** `(new OctopusConnector($user->octopus_api_key))->electricityMeterPoints()->electricityConsumption($mpan, $serial)`; `new OctopusConnector()` for public endpoints such as products and tariffs.
+- **Tests:** fake Octopus with `Saloon::fake([...])`. `tests/TestCase.php` prevents stray requests, so an unfaked request fails the test.
+
 === foundation rules ===
 
 # Laravel Boost Guidelines
@@ -110,6 +118,16 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 - Laravel can be deployed using [Laravel Cloud](https://cloud.laravel.com/), which is the fastest way to deploy and scale production Laravel applications.
 - Activate the `deploying-to-cloud` skill whenever deploying to Laravel Cloud, configuring Cloud environments or resources, using the Cloud CLI, or troubleshooting Cloud deployments.
+
+=== tests rules ===
+
+# Test Enforcement
+
+- Add or update tests for behavior and logic changes when a test provides meaningful regression coverage.
+- Pure copy, styling, and layout-only changes do not require new or updated tests.
+- When test coverage applies, run the affected tests and ensure they pass.
+- Test the changed behavior and its important failure modes, but do not add tests beyond them.
+- Read the `testing-best-practices` skill before writing tests.
 
 === inertia-laravel/core rules ===
 

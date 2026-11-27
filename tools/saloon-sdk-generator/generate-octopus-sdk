@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#
+# Regenerates the Octopus SDK in app/Octopus/Generated from Octopus's OpenAPI spec.
+#
+#   tools/saloon-sdk-generator/generate-octopus-sdk
+#
+# The generated requests, resources and data classes are committed. Hand-written
+# code (the connector, and requests the spec leaves out) lives in app/Octopus
+# outside Generated/, so regenerating never touches it.
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+readonly SPEC_URL=https://api.oegb-kraken.energy/v1/schema/
+readonly NAMESPACE='App\Octopus\Generated'
+readonly APP_ROOT=../..
+readonly TARGET=$APP_ROOT/app/Octopus/Generated
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+[ -d vendor ] || composer install --no-interaction --quiet
+
+curl -fsSL "$SPEC_URL" -o "$work/octopus.yaml"
+php prepare-spec.php "$work/octopus.yaml" "$work/prepared.yaml"
+
+vendor/bin/sdkgenerator generate:sdk "$work/prepared.yaml" \
+    --type=openapi \
+    --name=Octopus \
+    --namespace="$NAMESPACE" \
+    --output="$work/build" \
+    --no-interaction >/dev/null
+
+# The generated connector has no base URL and stacks every security scheme in
+# the spec; app/Octopus/OctopusConnector replaces it.
+rm "$work/build/Octopus.php" "$work/build/composer.json"
+
+php restore-trailing-slashes.php "$work/build/Requests"
+
+rm -rf "$TARGET"
+mkdir -p "$(dirname "$TARGET")"
+mv "$work/build" "$TARGET"
+
+(cd "$APP_ROOT" && vendor/bin/pint --quiet app/Octopus/Generated)
+
+echo "Generated the Octopus SDK in app/Octopus/Generated"
